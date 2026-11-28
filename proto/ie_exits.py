@@ -39,6 +39,8 @@ def collect(workdir, areas, text=None):
             dest = r['dest_area'].upper()
             r_ent = (r.get('dest_entrance') or '').upper()
             extra = dict((k, r[k]) for k in ('anchor',) if r.get(k))
+            if area == 'AR4000' and dest == 'AR4001':
+                extra['checkpoint_exit'] = 1
             regs.append(dict(extra, name=r['name'], poly=[[round(float(x), 2), round(float(y), 2)] for x, y in r['poly']],
                              dest_area=dest, dest_entrance=r_ent))
         data[area] = dict(map=mid, entrances=ents, ie_entrances=ie_ents, regions=regs, infos=infos, triggers=trigs)

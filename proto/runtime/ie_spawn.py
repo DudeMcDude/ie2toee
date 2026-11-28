@@ -398,6 +398,17 @@ def _caster_level(o):
     except Exception:
         return 1
 
+def transform(actor, area, form):
+    from utilities import location_to_axis
+    if actor in game.party or actor == OBJ_HANDLE_NULL or actor.object_flags_get() & OF_DESTROYED:
+        return 0
+    u, v = location_to_axis(actor.location)
+    successor = spawn(form, area, u, v)
+    if successor is not None:
+        actor.destroy()
+        rt.log('TRANSFORM %s at tile(%d,%d)' % (form, u, v))
+    return 0
+
 def _unsummon(o):
     try:
         if o.stat_level_get(stat_hp_current) > -10:

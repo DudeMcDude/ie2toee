@@ -451,6 +451,29 @@ def pct(c, keys=('direct', 'close')):
 
 SUMMON_OPS = {67: 'summon', 410: 'friend', 411: 'foe'}   # IE Creature summoning; IWD2 Summon friendly / hostile creature
 
+def story_transformations(game):
+    """The Dragon's Eye reveal destroys the caster and summons its permanent successor.
+    Classic IWD stores the CRE on the spell itself. EE uses an external effect."""
+    result = {}
+    for line in game.read('spell', 'ids').decode('latin1').splitlines():
+        parts = line.split()
+        if len(parts) < 2 or parts[1].upper() != 'INNATE_FLASH_DESTROY_SUMMON_YXUNOMEI':
+            continue
+        spell = 'spin%03d' % (int(parts[0], 0) % 1000)
+        effects = [e for _, e in iespl.Spl(game.read(spell, 'spl')).all_effects()]
+        if not any(e.opcode == 13 and e.target == 1 for e in effects):
+            continue
+        for effect in effects:
+            if effect.target != 1 or not effect.resource:
+                continue
+            if effect.opcode == 259 and flavor(game) == 'classic':
+                result[spell] = effect.resource.lower()
+            elif effect.opcode == 177:
+                spawn = iespl.Eff(game.read(effect.resource, 'eff')).effect
+                if spawn.opcode == 67 and spawn.resource:
+                    result[spell] = spawn.resource.lower()
+    return result
+
 def summon_table(game):
     """SPL summon effects -> {spell resref: [(min caster level, [(lo%, hi%, cre, count, secs, side)])]}: each
     ability band rolls d100 once and summons the CRE whose [prob2, prob1] range it falls in (IWD2 Animal Summoning
@@ -489,6 +512,7 @@ def convert(game, tp, out, options=None):
     for r in sorted(rows):
         py.append('    %r: %r,' % (r, rows[r]))
     py.append('}')
+    py.append('TRANSFORMATIONS = %r' % story_transformations(game))
     py.append('SUMMONS = %r   # IE summon spells cast by scripts -> the IE creatures (ie_spawn.summon)' % summon_table(game))
     open(os.path.join(out, 'ie_spellmap.py'), 'w').write('\n'.join(py) + '\n')
     return rows

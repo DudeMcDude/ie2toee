@@ -58,7 +58,8 @@ PASS_ROOMS = ['AR200%d' % n for n in range(1, 7)]
 KULDAHAR = ['AR21%02d' % n for n in range(17)]
 VALE = ['AR3000', 'AR3001', 'AR3101', 'AR3201', 'AR3301', 'AR3401', 'AR3501', 'AR3502', 'AR3503']
 FORGOTTEN_TEMPLE = ['AR3600', 'AR3601', 'AR3602', 'AR3603']
-CHAPTER_DUNGEONS = VALE + FORGOTTEN_TEMPLE + ['AR4000']  # Dragon's Eye exterior, Chapter 2 arrival
+DRAGONS_EYE_LEVELS = ['AR4001', 'AR4002', 'AR4003', 'AR4004', 'AR4005']
+CHAPTER_DUNGEONS = VALE + FORGOTTEN_TEMPLE + ['AR4000'] + DRAGONS_EYE_LEVELS
 NEW_AREAS = PASS_ROOMS + KULDAHAR + CHAPTER_DUNGEONS
 INTERIORS += ['AR2000'] + NEW_AREAS
 # 5052..5065, 5068..5069 and 5079 are usable. Leave the engine's special maps alone.
@@ -78,6 +79,8 @@ def map_id(i, ar):
 def script_base(i):
     """interior n's actor script ids (clear of the baked-object scripts GENERIC_BASE + n = 1281..)"""
     # (n >= 19: 1500.. in steps of 50, clear of the spawnables 1400..1498 and the speech bubbles 1499)
+    if i >= 1 and INTERIORS[i - 1] in DRAGONS_EYE_LEVELS:
+        return 7000 + 160 * DRAGONS_EYE_LEVELS.index(INTERIORS[i - 1])
     if i >= 1 and INTERIORS[i - 1] in CHAPTER_DUNGEONS:
         return 5000 + 96 * CHAPTER_DUNGEONS.index(INTERIORS[i - 1])
     if i >= 20:
@@ -88,6 +91,8 @@ def script_base(i):
 
 def name_base(i):
     """interior n's creature name ids (description .mes): 20 per area, 60 for the cave (AR1201, 45 actors)"""
+    if i >= 1 and INTERIORS[i - 1] in DRAGONS_EYE_LEVELS:
+        return 31000 + 160 * DRAGONS_EYE_LEVELS.index(INTERIORS[i - 1])
     if i >= 1 and INTERIORS[i - 1] in CHAPTER_DUNGEONS:
         return 29000 + 96 * CHAPTER_DUNGEONS.index(INTERIORS[i - 1])
     return 27000 + 20 * i + 80 if i <= 18 else 27000 + 20 * 18 + 80 + 60 * (i - 18)
@@ -415,17 +420,29 @@ def convert(a, stage):
                                                               ['placement']['canvas_offset']))]      # (merges the interiors into ie_areas.py)
              for ar, mid in sorted(interiors.items())), []))
     for ar in [AREA] + sorted(interiors):     # ARE trigger regions with a script (e.g. AR1200 CARATRG1 -> Caravan_Quest)
-        if ar in FORGOTTEN_TEMPLE:
+        if ar in FORGOTTEN_TEMPLE + DRAGONS_EYE_LEVELS:
             dlg_cmd += ['--append-journal-area', ar]
         for r in json.load(open(os.path.join(w, ar + '_objects.json')))['regions']:
             if r['type'] != 'travel' and r.get('script'):
                 dlg_cmd += ['--region-script', '%s:%s' % (ar, r['script'].lower())]
+    # CreateCreature references in dialogue also occupy persistent spawn IDs. Build the
+    # published campaign first so adding a new dialogue cannot renumber a saved NPC.
+    baseline_dir = os.path.join(w, 'chapter1_dialogue')
+    baseline = dlg_cmd[:2] + [baseline_dir] + dlg_cmd[3:5]
+    for flag, value in zip(dlg_cmd[5::2], dlg_cmd[6::2]):
+        area = value.split(':')[1 if flag == '--actor' else 0]
+        if area not in DRAGONS_EYE_LEVELS:
+            baseline.extend((flag, value))
+    run('chapter 1 spawn dialogue', baseline)
+    spw = os.path.join(w, 'spawnables')
+    spawn_cmd = ['ie_creatures.py', 'spawnables', ie, toee, spw] + tpa
+    run('chapter 1 spawnables', spawn_cmd + ['--scr', baseline_dir, '--script-base', '1400',
+        '--script-max', '1498', '--area', AREA] + sum((['--append-area' if ar in FORGOTTEN_TEMPLE else '--area', ar]
+        for ar in sorted(interiors) if ar not in DRAGONS_EYE_LEVELS), []))
     run('dialogue', dlg_cmd)
-    spw = os.path.join(w, 'spawnables')   # CreateCreature / ARE spawn-point CREs of the converted areas (ie_spawn.py)
-    run_soft('spawnables', ['ie_creatures.py', 'spawnables', ie, toee, spw, '--scr', os.path.join(cre, 'dialogue'),
-                            '--script-base', '1400', '--script-max', '1498',     # (1499: speech bubbles)
-                            '--area', AREA] + sum((['--append-area' if ar in FORGOTTEN_TEMPLE else '--area', ar]
-                                                   for ar in sorted(interiors)), []) + tpa)
+    run('chapter 2 spawnables', spawn_cmd + ['--extend', '--scr', os.path.join(cre, 'dialogue'),
+        '--script-base', '8000', '--script-max', '8499', '--name-base', '32000'] +
+        sum((['--area', ar] for ar in DRAGONS_EYE_LEVELS if ar in interiors), []))
     sa = os.path.join(spw, 'dialogue_actors.txt')     # spawned creatures' own scripts/dialogue: second dialogue pass
     if os.path.isfile(sa) and open(sa).read().split():
         run('dialogue + spawnables', dlg_cmd + open(sa).read().split())

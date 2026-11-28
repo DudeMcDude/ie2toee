@@ -15,9 +15,11 @@ except ImportError:
     toee = None
 
 MAP = {}
+TRANSFORMATIONS = {}
 try:
     import ie_spellmap
     MAP = ie_spellmap.MAP
+    TRANSFORMATIONS = getattr(ie_spellmap, 'TRANSFORMATIONS', {})
 except ImportError:
     pass
 

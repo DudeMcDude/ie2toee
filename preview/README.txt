@@ -1,4 +1,4 @@
-Icewind Dale in Temple+ | Chapter 1 preview (2026-11-26c) | Windows guide
+Icewind Dale in Temple+ | Chapter 2 development build | Windows guide
 =========================================================================
 
 Requires: Windows, Python 3.9 or newer, your own Icewind Dale (classic or
@@ -83,11 +83,9 @@ Known gaps
   party, checkpoint replays), not by a full unassisted human playthrough.
 * Without FFmpeg the conversion still runs, but music, area ambients, NPC
   voices and narrated slides are skipped. The converter prints a warning.
-* Icewind Dale: Dragon's Eye exterior (AR4000) is converted, the cavern
-  interior (AR4001) and the rest of Chapter 2 are not.
-* Icewind Dale II: the trip ends at Oswald's laboratory (AR4001). The
-  exterior beyond it (AR4000) and the rest of Chapter 2 are not converted.
-  Ennelia's reunion journal entry (16068) has no quest-log slot yet.
+* This development build converts the five dungeon levels under Dragon's Eye.
+  Chapter 2 encounters, quest progression and the return to Kuldahar are
+  still being playtested. Some creatures use stand-in ToEE models.
 * Saves from earlier previews are not supported. Reconvert and start a
   new campaign.
 

@@ -80,7 +80,7 @@ def build(areas):
     for area, r, jp, (iu, iv) in numbered_exits(areas):
         u, v, _o = areas[r['dest_area']]['entrances'][r['dest_entrance']]
         rows.append((jp, '%s-%s-to-%s' % (area, r['name'], r['dest_area']), r['dest_map'], int(u), int(v)))
-        if not r.get('requires_global') and r.get('world_icon', jp) == jp:
+        if not r.get('checkpoint_exit') and not r.get('requires_global') and r.get('world_icon', jp) == jp:
             icons.setdefault(area, []).append((iu, iv, jp))
     return icons, rows, skipped
 

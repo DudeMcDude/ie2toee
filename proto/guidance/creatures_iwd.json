@@ -859,10 +859,10 @@
     "0xed10",
     "0xed20"
    ],
-   "model": null,
-   "proto": null,
-   "status": "missing",
-   "notes": "free-model pipeline already produced a yuan-ti test model (Blender-ToEE PR #3)"
+   "model": 1016,
+   "proto": 14086,
+   "status": "stand-in",
+   "notes": "armed lizardfolk stand-in for the Dragon's Eye yuan-ti"
   },
   {
    "id": "svirfneblin",
@@ -1328,6 +1328,7 @@
   "overrides": {}
  },
  "resref_families": {
+  "tanarri": {"id": "yxunomei", "label": "Yxunomei", "proto": 14286, "status": "stand-in", "notes": "large demon for the true form"},
   "kress": {"id":"kresselack","label":"Kresselack, undead warrior","proto":14107,"status":"stand-in","notes":"Armoured undead uses the skeleton warrior template and Kresselack's original dialogue and scripts."},
   "ehbeetle": {"id": "cellar_beetle", "label": "Cellar beetle", "proto": 14089, "co8_model": 1207, "status": "match", "notes": "The installed fire beetle has the cellar beetle's single 2d4 bite. The legacy tick model is the fallback."},
   "_doc": "cre resref -> family (beats the animation family): IWD2 summons with no or the wrong animation match",

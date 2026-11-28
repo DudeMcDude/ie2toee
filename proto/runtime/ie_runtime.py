@@ -1200,6 +1200,14 @@ class _Actions(object):
         r = _round_for(c)
         if MODE.get('probe') and (mode != 'apply' or obj is None or obj == c.me):
             MODE['fail'].append('%s %s' % (mode, spell)); return None
+        if obj == c.me and mode == 'really':
+            import ie_spellrt
+            form = ie_spellrt.TRANSFORMATIONS.get(ie_spellrt.resref(spell))
+            if form:
+                if not MODE['dry']:
+                    import ie_spawn
+                    game.timeevent_add(ie_spawn.transform, (c.me, c.area, form), 1000, 1)
+                return None
         if r is not None and (mode != 'apply' or obj is None or obj == c.me):
             import ie_spellrt
             res = ie_spellrt.resref(spell)

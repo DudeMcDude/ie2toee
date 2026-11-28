@@ -204,6 +204,16 @@ def _revealed_exits(area, now):
     _next_exit_check = now + 2.0
     import ie_runtime
     for route in area['regions']:
+        if route.get('checkpoint_exit') and route.get('jump_id'):
+            # A visited sector's .dif indexes its original static objects. Add the
+            # newly available cave entrance at runtime without modifying that sector.
+            loc = location_from_axis(*(route.get('anchor') or route['icon_tile']))
+            if not any(o.obj_get_int(obj_f_scenery_teleport_to) == route['jump_id']
+                       for o in game.obj_list_range(loc, 36, OLC_SCENERY)):
+                icon = game.obj_create(2011, loc)
+                if icon:
+                    icon.obj_set_int(obj_f_scenery_teleport_to, route['jump_id'])
+            continue
         if not route.get('world_jump'):
             continue
         jump = route.get('world_icon', route['world_jump'])
