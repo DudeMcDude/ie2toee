@@ -83,6 +83,9 @@ Known gaps
   party, checkpoint replays), not by a full unassisted human playthrough.
 * Without FFmpeg the conversion still runs, but music, area ambients, NPC
   voices and narrated slides are skipped. The converter prints a warning.
+* A neon-pink chicken marks a creature waiting for suitable model art.
+  Its name, dialogue and combat data still come from the original creature.
+
 * This development build converts the five dungeon levels under Dragon's Eye.
   Chapter 2 encounters, quest progression and the return to Kuldahar are
   still being playtested. Some creatures use stand-in ToEE models.

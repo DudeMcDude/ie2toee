@@ -116,6 +116,9 @@ class Baker(object):
         self.items = load_py(a.items)['ITEMS'] if a.items else {}
         self.containers = (load_py(a.items).get('CONTAINERS') or {}).get(self.area, []) if a.items else []
         self.specs = load_py(a.specs)['CREATURES'] if a.specs else []
+        import ie_missing_model
+        if any(s['proto'] == ie_missing_model.PROTO for s in self.specs):
+            ie_missing_model.register(self.protos)
         self.stores = (load_py(a.items).get('STORES') or {}) if a.items else {}
         self.shops = json.load(open(a.shops)) if getattr(a, 'shops', None) else {}    # actor ident -> IE store resref
         self.doors = load_py(a.doors)['DOORS'] if a.doors else []
@@ -414,8 +417,14 @@ class Baker(object):
         self.hidden = self.start_hidden()
         if self.hidden:
             print('%s: %d actors start hidden' % (self.area, len(self.hidden)))
-        for i, s in enumerate(self.specs):
-            self.critter(i, s, routes.get(((s.get('resref') or '').lower(), s['x'], s['y'])))
+        legacy_index = 0
+        for s in self.specs:
+            if s.get('recovered_model'):
+                actor_key = 'actor-%d' % s['name_id']
+            else:
+                actor_key = legacy_index
+                legacy_index += 1
+            self.critter(actor_key, s, routes.get(((s.get('resref') or '').lower(), s['x'], s['y'])))
         for i, c in enumerate(self.containers):
             self.container(i, c)
         for d in self.doors:

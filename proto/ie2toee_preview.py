@@ -576,6 +576,9 @@ def convert(a, stage):
             if l.strip() and cur:
                 sn.setdefault(cur, []).append(l)
     td = toeedata.ToEEData(toee)
+    if os.path.isfile(os.path.join(C, 'rules', 'protos', 'ie2toee_missing_model.tab')):
+        import ie_missing_model
+        ie_missing_model.write_art(td, inst)
     install_module_names(td, C, M)
     starting_equipment(toee, MODULE, os.path.join(M, 'rules'))
     specs = {AREA: os.path.join(cre, 'ie_creatures_%s.py' % a1)}
