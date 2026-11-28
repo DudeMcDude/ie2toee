@@ -157,6 +157,11 @@ class Gen(object):
         name, sig = self._canon('T', call.name)
         self._note_var(call, 'T')
         args = self._args(call, sig)
+        obj = call.args[0] if call.args else None
+        if (name == 'Entered' and isinstance(obj, S.Obj) and not obj.chain
+                and set(obj.filt or {}) == {'EA'} and self.arg(obj.filt['EA'], ('I', '', 'EA')) == '2'):
+            # [PC] matches the actual entrant, including a party member other than Player1.
+            args = ['party=True']
         if name == 'Dead' and call.args and isinstance(call.args[0], S.Obj) and call.args[0].name:
             # Retain the death-variable name even before its map object has loaded.
             args[0] = pystr(call.args[0].name)
@@ -196,6 +201,10 @@ class Gen(object):
             for x in S.walk_calls([call.args[1]]):
                 self._note_var(x, 'A')
             return 'A.ActionOverride(c, %s, lambda c: %s)' % (self.arg(call.args[0]), self.action(call.args[1]))
+        if name.lower() == 'triggeractivation' and len(call.args) == 2:
+            region = call.args[0]
+            if isinstance(region, S.Obj) and region.name and not region.chain:
+                return 'A.TriggerActivation(c, %s, %s)' % (pystr(region.name), self.arg(call.args[1]))
         return 'A.%s(%s)' % (name, ', '.join(['c'] + self._args(call, sig)))
 
     def action_list(self, calls):

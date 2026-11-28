@@ -171,6 +171,12 @@ def use_world_exit(icon, user):
     return SKIP_DEFAULT
 
 
+def _region_enabled(source, region):
+    import ie_runtime as rt
+    state = rt.get_var(None, '__ie_region_active_' + region['name'], source.replace('I2AR','AR'))
+    return state > 0 if state else region['active_at_start']
+
+
 def _revealed_exits(area, now):
     """Supply world exits missing from a previously saved sector, once unlocked."""
     global _next_exit_check
@@ -179,6 +185,24 @@ def _revealed_exits(area, now):
     _next_exit_check = now + 2.0
     import ie_runtime
     for route in area['regions']:
+        if route.get('local_jump'):
+            loc = location_from_axis(*route['icon_tile'])
+            # Baked ordinary exits are already present. Reconcile a local exit only
+            # when an area script explicitly switches its original activation state.
+            source = _data().BY_MAP[area['map']]
+            state = ie_runtime.get_var(None, '__ie_region_active_' + route['name'], source.replace('I2AR','AR'))
+            if state or route.get('checkpoint_exit'):
+                enabled = state > 0 if state else route['active_at_start']
+                nearby = [o for o in game.obj_list_range(loc, 70, OLC_SCENERY)
+                          if o.obj_get_int(obj_f_scenery_teleport_to) == route['local_jump']]
+                if enabled and not nearby:
+                    icon = game.obj_create(2011, loc)
+                    if icon:
+                        icon.obj_set_int(obj_f_scenery_teleport_to, route['local_jump'])
+                elif not enabled:
+                    for icon in nearby:
+                        icon.destroy()
+            continue
         if not route.get('world_jump'):
             continue
         jump = route.get('world_icon', route['world_jump'])
@@ -259,6 +283,9 @@ def _triggers(area, trigs, party, pts):
     (IE fires Entered on entry; the scripts gate themselves on globals, e.g. CARATRG1/2 for Caravan_Quest)"""
     for r in trigs:
         k = (area, r['name'])
+        if 'active_at_start' in r and not _region_enabled(area, r):
+            _inside.pop(k, None)
+            continue
         who = None
         for p, (px, py) in zip(party, pts):
             if near_region(px, py, r['poly']):

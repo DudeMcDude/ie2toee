@@ -558,7 +558,11 @@ class _Triggers(object):
             c.last_trigger = who if who is not None else obj
         return ok
     def Die(self, c): return self._event(c, 'Die')
-    def Entered(self, c, obj=None): return self._event(c, 'Entered')
+    def Entered(self, c, obj=None, party=False):
+        who = c.events.get('Entered')
+        if who is None or not (who in _party() if party else obj is not None and who == obj):
+            return False
+        return self._event(c, 'Entered')
     def Clicked(self, c, obj=None):
         who = c.events.get('Clicked')
         return who is not None and (who == obj or (who in _party() and obj in _party())) and self._event(c, 'Clicked')
@@ -974,6 +978,10 @@ class _Actions(object):
             target.critter_kill_by_effect()
     def MultiPlayerSync(self, c): return None
     def SetGlobal(self, c, name, scope, v): set_var(c, name, scope, v)
+    def TriggerActivation(self, c, region, state):
+        if isinstance(region, str) and c.area:
+            # Zero means no override. Keep explicit off and on distinct across saves.
+            set_var(c, '__ie_region_active_' + region, c.area.upper().replace('I2AR','AR'), 1 if state else -1)
     def IncrementGlobal(self, c, name, scope, v): set_var(c, name, scope, get_var(c, name, scope) + v)
     def SetCreatureAreaFlag(self, c, obj, mask, enabled):
         if obj is not None:

@@ -114,6 +114,18 @@ rt.VARS.clear()
 rt.AREA_MAPS = {'AR1000': 5031, 'AR1200': 5040}
 A, T = rt.A, rt.T
 
+# A beetle disposal trigger in AR4000 uses Entered([beetle]) followed by
+# ActionOverride(LastTrigger,DestroySelf). A PC crossing it must survive.
+entrant = Obj('second party member')
+Game.party.append(entrant)
+entry = rt.Ctx(pc, None, 'area_AR4000', 'AR4000', {'Entered': entrant})
+check('missing or unrelated beetle leaves the entry event untouched',
+      not T.Entered(entry, None) and not T.Entered(entry, Obj('beetle')) and
+      entry.events.get('Entered') == entrant)
+check('Entered([PC]) remembers the actual party member', T.Entered(entry, party=True)
+      and entry.last_trigger == entrant and 'Entered' not in entry.events)
+Game.party.remove(entrant)
+
 # A door may poll its script before all named actors have bound on map load.
 guard_ctx = rt.Ctx(None, None, 'AR3001_Door3', 'AR3001')
 check('unresolved door guard is not dead', not T.Dead(guard_ctx, None))

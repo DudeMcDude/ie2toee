@@ -111,6 +111,11 @@ def build(areas):
             if r.get('requires_global') or r.get('world_icon', jp) != jp:
                 continue  # ie_travel creates this icon when its destination is revealed
             iu, iv = r['anchor'] if r.get('anchor') else icon_tile(r['poly'])
+            if 'active_at_start' in r:
+                r['local_jump'] = jp
+                r['icon_tile'] = (iu, iv)
+                if r.get('checkpoint_exit') or not r['active_at_start']:
+                    continue
             icons.setdefault(area, []).append((iu, iv, jp))
     return icons, rows, skipped
 

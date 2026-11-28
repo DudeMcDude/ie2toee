@@ -3,6 +3,7 @@ import struct
 
 SHAENGARNE = ('AR2000', 'AR2001', 'AR2002', 'AR2100', 'AR2101', 'AR2102')
 FORTRESS = ('AR3000', 'AR3001', 'AR3002', 'AR3100', 'AR3101')
+ICE_TEMPLE = ('AR4000', 'AR4100', 'AR4101', 'AR4102')
 
 
 def add_world_routes(data, game):

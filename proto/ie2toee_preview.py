@@ -13,7 +13,7 @@ Pipeline (each step is one of the converter scripts in this folder, run in order
 The result is <out>/install: copy its contents into the ToEE folder (or pass --install to do that).
 Nothing of the IE game is shipped with the converter: everything is read from the install you point it at.
 """
-import argparse, json, os, re, shutil, subprocess, sys
+import argparse, glob, json, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -88,6 +88,20 @@ def run_soft(step, args):
 def copytree(src, dst):
     if os.path.isdir(src):
         shutil.copytree(src, dst, dirs_exist_ok=True)
+
+
+def install_module_names(td, core, module):
+    """Temple+ uses the module's gamedesc.mes for description IDs from 30000 up."""
+    names = {}
+    for filename in sorted(glob.glob(os.path.join(core, 'mes', 'description', 'ie2toee_*.mes'))):
+        with open(filename, encoding='latin-1') as source:
+            for line in source:
+                match = re.match(r'\s*\{(\d+)\}\s*\{', line)
+                if match and int(match[1]) >= 30000:
+                    names[int(match[1])] = line.strip()
+    if names:
+        mes_with(td, 'mes/gamedesc.mes', [names[k] for k in sorted(names)],
+                 os.path.join(module, 'mes', 'gamedesc.mes'))
 
 
 def mes_with(td, rel, lines, dest):

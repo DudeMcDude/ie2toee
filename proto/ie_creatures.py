@@ -1018,7 +1018,7 @@ PORTRAITS.update({
     '21xuki': 13480,
     'talodead': 11670, '00humded': 11670,
     # batch 11: IWD2 Horde Fortress named bosses, captains & NPCs
-    '31sherin': 13750, '31brasto': 13760, '31brastd': 13760, '30yquogg': 13770,
+    '31sherin': 13750, '41sheri': 13750, '41sheri2': 13750, '41sheri3': 13750, '31brasto': 13760, '31brastd': 13760, '30yquogg': 13770,
     '30gobvun': 13780, '30gobkru': 13790, '30gobpon': 13800, '30gobpoh': 13800,
     '30ilquag': 13810, '30tequag': 13820, '30ogrgar': 13830, '30ogrga2': 13830,
     '30orotas': 13840, '30orctru': 13850, '30gobmok': 13860, '30gobogr': 13870,
