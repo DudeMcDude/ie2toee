@@ -131,6 +131,15 @@
   "_garb_about": "Class-based humanoids without body armour get ToEE garb (picked deterministically per creature) and boots, so they are not rendered unclothed."
  },
  "families": [
+  {
+   "id": "sherincal",
+   "label": "Sherincal, half-dragon warrior",
+   "classic": ["0xec2b"],
+   "gender": "female",
+   "proto": 14001,
+   "status": "stand-in",
+   "track": "class"
+  },
   {"id":"bugbear_captain","label":"Bugbear captain","classic":["0xe8e8"],"proto":14093,"status":"match"},
   {"id":"malarite","label":"Malarite priest","classic":["0xe7d9"],"track":"class","proto":14000,"status":"stand-in"},
   {"id":"wererat","label":"Wererat","classic":["0xee18"],"proto":14056,"status":"stand-in"},
@@ -1354,9 +1363,6 @@
   "52yetuh": {"id": "yeti", "label": "Tundra yeti", "proto": 14249, "status": "stand-in", "scale": 85},
   "40ripsis": {"id": "girl", "label": "Girl", "proto": 14001, "status": "stand-in", "track": "class"},
   "40ripbro": {"id": "boy", "label": "Boy", "proto": 14000, "status": "stand-in", "track": "class"},
-  "41sheri": {"id": "sherincal", "label": "Half-dragon warrior", "proto": 14001, "status": "stand-in", "track": "class"},
-  "41sheri2": {"id": "sherincal", "label": "Half-dragon warrior", "proto": 14001, "status": "stand-in", "track": "class"},
-  "41sheri3": {"id": "sherincal", "label": "Half-dragon warrior", "proto": 14001, "status": "stand-in", "track": "class"},
   "41barsha": {"id": "shaman", "label": "Barbarian shaman", "proto": 14000, "status": "stand-in", "track": "class"},
   "41priso5": {"id": "prisoner", "label": "Prisoner", "proto": 14000, "status": "stand-in", "track": "class"},
   "41wyvern": {"id": "wyvern", "label": "Soarsmen", "proto": 14109, "status": "stand-in", "scale": 80},

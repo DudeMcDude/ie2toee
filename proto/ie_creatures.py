@@ -398,6 +398,8 @@ class Converter(object):
         res['fire'] = max(res['fire'], res['magic_fire']); res['cold'] = max(res['cold'], res['magic_cold'])
         ie_ac = min(cre.ac_natural, base_ac_set) if base_ac_set is not None else cre.ac_natural
         gender = 'female' if self.idsname('gender', cre.gender).upper().startswith('FEMALE') else 'male'
+        if fam and 'gender' in fam:
+            gender = fam['gender']
         # ---- abilities (CM p.3-4)
         st = R.strength_3e(cre.str, cre.str_bonus, o['strength_table'])
         abil = [st, cre.dex, cre.con, cre.int, cre.wis, cre.cha]
@@ -434,6 +436,9 @@ class Converter(object):
                     'saves': cre.saves if r3 is None else [r3['fort'], r3['ref'], r3['will']], 'bab': None if r3 is None else r3['bab'], 'xp': cre.xp_value, 'morale': cre.morale, 'morale_break': cre.morale_break,
                     'resist': res, 'mr': mr}}
         counters = [v for v in (getattr(cre, 'death_var_secondary', ''), getattr(cre, 'death_var_tertiary', '')) if v]
+        # Keep the save identity assigned when the keep incarnation first gained a model.
+        if cre.resref.lower() == '31sherin':
+            spec['recovered_model'] = True
         if counters:
             spec['death_counters'] = counters
         if r3 is not None and getattr(cre, 'spells_v22', None):   # IWD2: 2DA-index spell lists -> resrefs
