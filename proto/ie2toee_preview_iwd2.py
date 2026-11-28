@@ -339,6 +339,9 @@ def convert(a, stage):
             if l.startswith('# '): cur = l[2:].strip(); continue
             if l.strip() and cur: sn.setdefault(cur, []).append(l)
     td = toeedata.ToEEData(toee)
+    if os.path.isfile(os.path.join(C, 'rules', 'protos', 'ie2toee_missing_model.tab')):
+        import ie_missing_model
+        ie_missing_model.write_art(td, inst)
     from ie2toee_preview import install_module_names
     install_module_names(td, C, M)
     starting_equipment(td, os.path.join(M, 'rules'))
@@ -413,13 +416,19 @@ def convert(a, stage):
     copy_early_to_core(M, C)   # town map names / scroll limits are read before modules\ToEE is mounted
     print('overlay: %s  (%d areas: %s)' % (os.path.join(out, 'install'), len(ok), ' '.join('I2' + x for x in ok)))
     if a.install:
+        from ie_missing_model import SPAWN_SCRIPT_OFFSET
+        marker_base = SPAWN_SCRIPT_BASE + SPAWN_SCRIPT_OFFSET
         # scripts/dialogs of an earlier install in our id range (1500-SCRIPT_ID_MAX) that this build no longer has (ids moved):
         # moved aside (out/stale_install), never deleted, so Temple+ sees one file per script id
         for sub in ('scr', 'dlg'):
             d_ = os.path.join(toee, 'modules', 'ToEE_core', sub)
             for f in (os.listdir(d_) if os.path.isdir(d_) else []):
                 m_ = re.match(r'(?:py)?(\d{5})ie_', f)
-                if m_ and 1500 <= int(m_.group(1)) <= SCRIPT_ID_MAX and not os.path.exists(os.path.join(C, sub, f)):
+                if not m_:
+                    continue
+                sid = int(m_.group(1))
+                owned = 1500 <= sid <= SCRIPT_ID_MAX or marker_base <= sid < marker_base + 400
+                if owned and not os.path.exists(os.path.join(C, sub, f)):
                     os.makedirs(os.path.join(out, 'stale_install', sub), exist_ok=True)
                     shutil.move(os.path.join(d_, f), os.path.join(out, 'stale_install', sub, f))
         copytree(inst, toee)

@@ -12,6 +12,7 @@ convert writes  <out>/ie_creatures_<area>.py  (spawn specs for runtime/ie_critte
                 <out>/<area>_creatures.json  (full conversion report incl. every judgement applied)
 """
 import os, re, sys, json, argparse, collections
+import ie_missing_model
 import iefs, iecre, iescript as S, ieformats as F, ie_rules as R
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -282,6 +283,7 @@ class Converter(object):
         self.fl = flavor(game)
         self.ids = S.IdsSet(game)
         self.gd = guidance or Guidance()
+        self.animations = anim_names(game)
         self.opt = dict(R.DEFAULT_OPTIONS, **(options or {}))
         p = S.find_tlk(game.root)
         self.text = S.StrrefText(S.Tlk.load(p) if p else None)
@@ -467,6 +469,14 @@ class Converter(object):
             scale = fam.get('scale', 100)
         else:
             pid, model, how, scale = None, None, 'unmapped', 100
+        if pid is None:
+            recovery = ie_missing_model.recover(self.toee, self.animations.get(cre.animation, ''), spec['family'])
+            if recovery:
+                pid, model, how = recovery
+                spec['recovered_model'] = True
+                # Keep the IE creature's own stats when the art is only a marker.
+                track = spec['track'] = 'placeholder' if how == 'pink chicken' else 'monster'
+                notes.append('%s for IE animation %04x' % (how, cre.animation))
         if pid is None:
             spec['status'] = 'no_model'; spec['notes'] = notes + ['no ToEE model for this creature (%s)' %
                                                                   (fam['label'] if fam else 'unmapped animation')]
@@ -1177,7 +1187,7 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
             ''.join('{%d}{%s}\n' % kv for kv in sorted(names.items())))
     elif os.path.exists(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower())):
         os.remove(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower()))
-    keep = ('actor', 'resref', 'status', 'track', 'family', 'anim', 'proto', 'model', 'scale', 'x', 'y', 'orient', 'gender',
+    keep = ('actor', 'recovered_model', 'resref', 'status', 'track', 'family', 'anim', 'proto', 'model', 'scale', 'x', 'y', 'orient', 'gender',
             'alignment', 'hostility', 'abilities', 'levels', 'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus',
             'save_bonus', 'conditions', 'dead', 'no_flee', 'invulnerable', 'ident', 'cr', 'items', 'spells', 'ai_strategy', 'name_id',
             'script_id', 'schedule', 'portrait', 'difficulty', 'feats', 'skills', 'mesh', 'hidden', 'area_script', 'area_spawn', 'death_counters', 'melee_backup')
@@ -1208,12 +1218,15 @@ def mesh_protos(toee, specs, out):
     model column swapped, in an additive rules/protos/*.tab (Temple+ ProtoSystem). Swapping obj_f_base_mesh at runtime
     does not work: obj_create already built the model. Ids are stable per (proto, mesh), one file per pair."""
     d = os.path.join(out, 'modules', 'ToEE', 'rules', 'protos')
+    specs = list(specs)
+    if any(s.get('proto') == ie_missing_model.PROTO for s in specs):
+        ie_missing_model.write_assets(toee, out)
     for s in specs:
         if not s.get('mesh') or s.get('proto') not in toee.protos:
             continue
         key = (int(s['proto']), int(s['mesh']))
         pid = 14000 + (key[0] * 31 + key[1] * 7) % 1000
-        while pid in toee.protos and toee.protos[pid][34].strip() != str(key[1]):
+        while pid == ie_missing_model.PROTO or (pid in toee.protos and toee.protos[pid][34].strip() != str(key[1])):
             pid = 14000 + (pid - 14000 + 1) % 1000
         if pid not in toee.protos:
             row = list(toee.protos[key[0]]); row[0] = str(pid); row[34] = str(key[1])
@@ -1287,11 +1300,12 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
             # Save files contain numeric description and script IDs. Give CREs
             # introduced by later maps slots after the original sorted block.
             appended.extend(sorted(refs - existing))
-    keep = ('resref', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'hostility', 'abilities', 'levels',
+    keep = ('resref', 'recovered_model', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'hostility', 'abilities', 'levels',
             'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus', 'save_bonus', 'conditions', 'no_flee', 'cr', 'items',
             'spells', 'ai_strategy', 'name_id', 'portrait', 'portrait_pool', 'difficulty', 'feats', 'skills', 'mesh', 'ident',
             'script_id', 'dead', 'melee_backup')
     specs, names, dlg_args, used, cre_dlg = {}, {}, [], set(), {}
+    recovered_args = []
     for i, r in enumerate(sorted(refs.difference(appended)) + appended):
         try:
             cre = iecre.Cre(game.read(r, 'cre'), r)
@@ -1317,15 +1331,16 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
         cre_dlg[r] = s.get('dialog') or ''
         if script_base and (s.get('dialog') or s.get('scripts')):
             # its own IE scripts + dialogue (ie_dialogue.py --actor IDENT::SID:DLG:BCS; AREA "" = per-instance at runtime)
-            sid = script_base + len(dlg_args)
-            if script_max and sid > script_max:
+            args = recovered_args if s.get('recovered_model') else dlg_args
+            sid = script_base + (ie_missing_model.SPAWN_SCRIPT_OFFSET if args is recovered_args else 0) + len(args)
+            if args is dlg_args and script_max and sid > script_max:
                 print('spawnable %s: no script id left (%d..%d), its scripts stay off' % (r, script_base, script_max))
             else:
                 idt = s.get('ident') or re.sub(r'\W', '', r)
                 if idt in used:
                     idt = '%s_%s' % (idt, r)
                 used.add(idt); s['ident'] = idt; s['script_id'] = sid
-                dlg_args.append('%s::%d:%s:%s' % (idt, sid, s.get('dialog') or '', ','.join(s.get('scripts') or ())))
+                args.append('%s::%d:%s:%s' % (idt, sid, s.get('dialog') or '', ','.join(s.get('scripts') or ())))
         nid = name_base + i
         nm = cv.text(cre.name_strref) if cre.name_strref >= 0 else ''
         names[nid] = (VARIANT_NAMES.get(r, {}).get(nm.strip(), nm) or r).replace('{', '(').replace('}', ')')
@@ -1339,15 +1354,17 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
                 for c in g['critters']:
                     if not script_base or c['cre'] not in specs or not (c.get('scripts') or c.get('dialog')):
                         continue
-                    sid = script_base + len(dlg_args)
-                    if script_max and sid > script_max:
+                    args = recovered_args if specs[c['cre']].get('recovered_model') else dlg_args
+                    sid = script_base + (ie_missing_model.SPAWN_SCRIPT_OFFSET if args is recovered_args else 0) + len(args)
+                    if args is dlg_args and script_max and sid > script_max:
                         print('INI spawn %s/%s: no script id left' % (ar, c['name'])); continue
                     idt = re.sub(r'\W', '', (c.get('script_name') or c['name']).lower())
                     if idt in used:
                         idt = '%s_%s' % (idt, ar.lower())
                     used.add(idt); c['ident'] = idt; c['script_id'] = sid
-                    dlg_args.append('%s::%d:%s:%s' % (idt, sid, c.get('dialog') or cre_dlg.get(c['cre'], ''),
+                    args.append('%s::%d:%s:%s' % (idt, sid, c.get('dialog') or cre_dlg.get(c['cre'], ''),
                                                       ','.join(c.get('scripts') or ())))
+    dlg_args.extend(recovered_args)
     mesh_protos(cv.toee, specs.values(), out)
     os.makedirs(out, exist_ok=True)
     dlg_args = [_actor_have(game, a) for a in dlg_args]

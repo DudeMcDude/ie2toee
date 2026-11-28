@@ -126,6 +126,9 @@ class Baker(object):
         self.items = load_py(a.items)['ITEMS'] if a.items else {}
         self.containers = (load_py(a.items).get('CONTAINERS') or {}).get(self.area, []) if a.items else []
         self.specs = load_py(a.specs)['CREATURES'] if a.specs else []
+        import ie_missing_model
+        if any(s['proto'] == ie_missing_model.PROTO for s in self.specs):
+            ie_missing_model.register(self.protos)
         self.stores = (load_py(a.items).get('STORES') or {}) if a.items else {}
         self.shops = json.load(open(a.shops)) if getattr(a, 'shops', None) else {}    # actor ident -> IE store resref
         self.doors = load_py(a.doors)['DOORS'] if a.doors else []
@@ -474,7 +477,7 @@ class Baker(object):
             # Classic hobgoblins and neo-orog chieftains were omitted from the original IWD2 bake.
             # Give them their own GUID namespace so adding one cannot renumber
             # a saved creature, its inventory, or its shop later in this area.
-            if self.flavour == 'IWD2' and (s.get('family') == 'hobgoblin' or s.get('anim') == 'e888'):
+            if s.get('recovered_model') or (self.flavour == 'IWD2' and (s.get('family') == 'hobgoblin' or s.get('anim') == 'e888')):
                 actor_key = 'actor-%d' % s['name_id']
             else:
                 actor_key = legacy_index
