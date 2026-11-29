@@ -602,9 +602,20 @@ class Converter(object):
             pid2 = None
             if im is not None and self.opt.get('gear', 'items') == 'items':     # ITEMS phase: real converted items
                 e = im.map(ref)
+                if e.get('rt_empty'):
+                    continue
                 if e.get('proto'):
-                    items.append({'slot': slot, 'proto': e['proto'], 'res': ref, 'ie_type': it.type_name,
-                                  'enchantment': it.enchantment, 'status': e['status']})
+                    use = e.get('res') or ref
+                    src = im._itm(use) if hasattr(im, '_itm') else None
+                    row = {'slot': slot, 'proto': e['proto'], 'res': use, 'ie_type': (src.type_name if src else it.type_name),
+                           'enchantment': (src.enchantment if src else it.enchantment), 'status': e['status']}
+                    if e.get('rt_token'):
+                        row['rt_token'] = e['rt_token']
+                    # Undroppable IE items (creature weapons like 001d4s) must not appear as corpse loot.
+                    droppable = bool(it.flags & 4) if isinstance(it.flags, int) else ('droppable' in (it.flags or []))
+                    if not droppable:
+                        row['no_loot'] = True
+                    items.append(row)
                     original = cre.slots.get(slot)
                     if original and original != ref and self.fixed_normal_loot.get(original) == ref:
                         items[-1]['weapon_token'] = original

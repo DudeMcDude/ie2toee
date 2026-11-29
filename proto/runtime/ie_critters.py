@@ -134,6 +134,8 @@ def apply(o, s):
                     item = None
             if item is None:
                 item = game.obj_create(int(it['proto']), o.location)
+            if item and it.get('no_loot'):
+                item.item_flag_set(OIF_NO_LOOT)
             r = o.item_get(item)
             got.append((it, item, r))
             _log('  item_get %s %s -> %s' % (it['proto'], it.get('res', ''), r))

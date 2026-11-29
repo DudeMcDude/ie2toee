@@ -46,6 +46,12 @@ for actor, cre, spec in kegs:
     elif cre.resref.lower() == '10keg2':
         loot = spec.get('items') or []
         check(who + ' has exactly one inventory item', len(loot) == 1)
+        if loot:
+            it = loot[0]
+            check(who + ' loot is a real item, not generic rope 12011',
+                  it.get('proto') not in (None, 12011) and (it.get('res') or '').lower() != '00rtave2')
+            check(who + ' loot comes from the 00rtave2 token',
+                  (it.get('rt_token') or it.get('weapon_token') or '').lower() == '00rtave2')
 
 print('%d failed' % len(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

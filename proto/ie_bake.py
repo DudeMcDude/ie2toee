@@ -142,7 +142,7 @@ class Baker(object):
         return _flags(r[col], table, prefix) if r else 0
 
     # ---------------------------------------------------------------- items
-    def item(self, key, pid, res, parent, inv_loc, x, y, qty=None):
+    def item(self, key, pid, res, parent, inv_loc, x, y, qty=None, no_loot=False):
         r = self.protos.get(int(pid))
         if not r:
             self.report['unbaked'].append('item %s: proto %s missing' % (res, pid)); return None
@@ -173,9 +173,14 @@ class Baker(object):
                 f |= OIF['IDENTIFIED']
             else:
                 f &= ~OIF['IDENTIFIED']
+            if no_loot or e.get('nl') or e.get('no_loot'):
+                f |= OIF['NO_LOOT']
             o.set('item_flags', f)
             if e.get('c'):
                 self.runtime[T.guid_name(o.id)] = {'k': 'item', 'res': res.lower()}
+        elif no_loot:
+            f = self.proto_flags(pid, 50, OIF, 'OIF_') | OIF['NO_LOOT']
+            o.set('item_flags', f)
         self.mobs.append(o)
         self.report['items'] += 1
         return o
@@ -272,7 +277,7 @@ class Baker(object):
                 # Saved mobile diffs refer to the original object's GUID and field layout.
                 # Keep that item intact on disk and redeem it after the save has loaded.
                 res, pid = token, self.items[token]['p']
-            io = self.item((i, k), pid, res, o, loc, u, v)
+            io = self.item((i, k), pid, res, o, loc, u, v, no_loot=bool(it.get('no_loot')))
             if io is not None:
                 inv.append(io.id)
         if inv:
