@@ -78,6 +78,22 @@ def load_items(game):
     return out, bad
 
 
+# rt_norm.2da sentinels: a cell of No_Drop / UP is not a real item (IWD2 random treasure).
+_RT_SKIP = frozenset(('', '*', '-', 'no_drop', 'up'))
+
+
+def load_rt_norm(game):
+    """Lowercased row name -> list of lowercased cell resrefs from rt_norm.2da (normal-mode treasure)."""
+    tables = {}
+    if not game.find('rt_norm', '2da'):
+        return tables
+    for row in game.read('rt_norm', '2da').decode('latin1').lower().splitlines()[3:]:
+        cells = row.split()
+        if len(cells) >= 2:
+            tables[cells[0]] = cells[1:]
+    return tables
+
+
 def item_uses(game, ids, items):
     """resref -> Counter(kind -> count) and resref -> set(where)."""
     import ie_creatures
@@ -297,6 +313,7 @@ class ItemMapper(object):
         self.protos = td.protos()
         self.descr = td.mes('mes/description.mes')
         self.items, _ = load_items(game)
+        self.rt_norm = load_rt_norm(game)
         self.text = _tlk(game)
         self.spells = None
         if tp is not None or toee:
@@ -373,8 +390,46 @@ class ItemMapper(object):
             return rule
         return None
 
+    def _itm(self, res):
+        if not res:
+            return None
+        return self.items.get(res) or self.items.get(res.lower())
+
+    def resolve_rt(self, res, _seen=None):
+        """If res is an rt_norm.2da token, the first concrete item (skip No_Drop/UP, recurse subtables).
+        Returns the original resref (lowercased) when it is not a token, or None when the table is empty."""
+        key = (res or '').lower()
+        row = self.rt_norm.get(key)
+        if row is None:
+            return key or res
+        seen = set(_seen or ())
+        if key in seen:
+            return None
+        seen.add(key)
+        for cell in row:
+            if not cell or cell in _RT_SKIP:
+                continue
+            if cell in self.rt_norm:
+                got = self.resolve_rt(cell, seen)
+                if got:
+                    return got
+                continue
+            if self._itm(cell) is not None:
+                return cell
+        return None
+
     def map(self, res):
-        it = self.items.get(res)
+        resolved = self.resolve_rt(res)
+        if resolved is None and (res or '').lower() in self.rt_norm:
+            return dict(res=(res or '').lower(), status='unmapped', rt_token=(res or '').lower(),
+                        rt_empty=True, notes=['rt token %s is empty' % res], proto=None)
+        if resolved and resolved.lower() != (res or '').lower():
+            e = dict(self.map(resolved))
+            e['notes'] = list(e.get('notes') or []) + ['rt token %s -> %s' % (res, resolved)]
+            e['rt_token'] = (res or '').lower()
+            e['res'] = resolved.lower()
+            return e
+        it = self._itm(res)
         if it is None:
             return dict(res=res, status='unmapped', notes=['no ITM'])
         k = kind_of(it)
@@ -775,8 +830,27 @@ def store_data(game, stores, container, log=print):
             continue
         result[name.lower()] = dict(type=store.type, sell=store.sell_markup, buy=store.buy_markup,
             identify_price=store.id_price, allow=store.allow, cures=len(store.cures), container=container,
-            items=[[i['resref'], (5 if i['infinite'] else max(1, i['stock']))] for i in store.items])
+            items=_resolved_store_stack(m, store.items))
     return result
+
+
+def _resolved_stack(mapper, items):
+    """Container stacks: resolve rt_norm tokens to a concrete resref; skip empty tables."""
+    out = []
+    for i in items:
+        res = mapper.resolve_rt(i['resref'])
+        if res:
+            out.append([res, max(1, i['charges'][0])])
+    return out
+
+
+def _resolved_store_stack(mapper, items):
+    out = []
+    for i in items:
+        res = mapper.resolve_rt(i['resref'])
+        if res:
+            out.append([res, (5 if i['infinite'] else max(1, i['stock']))])
+    return out
 
 
 def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects=None, icons=True, log=print):
@@ -785,13 +859,18 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
     wanted = set(m.items)
     names, entries = {}, {}
     for i, r in enumerate(sorted(wanted)):
-        e = m.map(r); it = m.items[r]
+        e = m.map(r)
+        src = e.get('res') or r
+        it = m._itm(src) or m._itm(r)
         nid = NAME_BASE + 2 * i
-        names[nid] = m.text(it.name_id) if it.name_id >= 0 else ''
-        names[nid + 1] = m.text(it.name_unid) if it.name_unid >= 0 else names[nid]
+        names[nid] = m.text(it.name_id) if it and it.name_id >= 0 else ''
+        names[nid + 1] = m.text(it.name_unid) if it and it.name_unid >= 0 else names[nid]
         if not names[nid].strip():
-            names[nid] = names[nid + 1] or r
+            label = (e.get('label') or '').strip()
+            names[nid] = names[nid + 1] or (label if label not in ('', '?') else '') or r
         e['name'] = nid
+        if it and 'droppable' not in (it.flags or []) and not e.get('rt_token'):
+            e['no_loot'] = True
         entries[r] = e
     # inventory icons
     icon_ids = {}
@@ -812,7 +891,8 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
         nxt = max(ICON_BASE, max(inv) + 1)
         done = {}
         for r, e in sorted(entries.items()):
-            ref = m.items[r].icon
+            src = m._itm(e.get('res') or r) or m._itm(r)
+            ref = src.icon if src else None
             if not ref:
                 continue
             if ref not in done:
@@ -855,12 +935,12 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
             lst.append(dict(name=c['name'], ie=[c['x'], c['y']], toee=shape.get('toee'), poly=shape.get('poly', []),
                             type=c['type'], flags=c['flags'], locked=bool(c['flags'] & 1), script=c['script'],
                             proto=b[0], label=b[1], lock=c['lock'], trapped=c['trapped'], key=c['key'],
-                            items=[[i['resref'], max(1, i['charges'][0])] for i in c['items']]))
+                            items=_resolved_stack(m, c['items'])))
         cons[ar.upper()] = lst
     sto = store_data(game, stores, m.g['store_container'][0], log)
-    keep = ('proto', 'conds', 'worth', 'name', 'icon_id', 'ident', 'qty', 'charges', 'magic', 'kind', 'status', 'weight', 'thrown')
+    keep = ('proto', 'conds', 'worth', 'name', 'icon_id', 'ident', 'qty', 'charges', 'magic', 'kind', 'status', 'weight', 'thrown', 'no_loot')
     short = {'proto': 'p', 'conds': 'c', 'worth': 'w', 'name': 'n', 'icon_id': 'i', 'ident': 'id', 'qty': 'q',
-             'charges': 'ch', 'magic': 'm', 'kind': 'k', 'status': 's', 'weight': 'wt', 'thrown': 't'}
+             'charges': 'ch', 'magic': 'm', 'kind': 'k', 'status': 's', 'weight': 'wt', 'thrown': 't', 'no_loot': 'nl'}
     items = {r: {short[k]: e[k] for k in keep if e.get(k) not in (None, [], 0, '') or k == 'ident'}
              for r, e in entries.items() if e.get('proto')}
     with open(os.path.join(out, 'ie_itemmap.py'), 'w') as f:

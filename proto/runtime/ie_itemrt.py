@@ -131,6 +131,8 @@ def apply(o, res, qty=None):
             o.item_flag_set(OIF_IDENTIFIED)
         else:
             o.item_flag_unset(OIF_IDENTIFIED)
+        if e.get('nl') or e.get('no_loot'):
+            o.item_flag_set(OIF_NO_LOOT)
     except Exception, ex:
         _log('IE_ITEM flags %s: %s' % (res, ex))
     return o
