@@ -274,7 +274,7 @@ class DlgConv(object):
                 out_lines.append('{%d}{%s}{%s}{}{%s}{}{}' % (L, subst(txt, False), subst(txt, True), vid))
                 trs = list(range(s['first'], s['first'] + s['count']))
                 if not trs:
-                    out_lines.append('{%d}{[End dialogue]}{}{1}{}{0}{}' % (L + 1))
+                    out_lines.append('{%d}{[End dialogue]}{}{1}{}{0}{rt.dlg_end(IDENT)}' % (L + 1))
                 for k, ti in enumerate(trs):
                     t = d.transitions[ti]
                     tl = L + 1 + k
@@ -301,9 +301,11 @@ class DlgConv(object):
                                                  + (self.parse(d.state_trigger(si)) or [] if s['trigger'] is not None else []))
                     if acts or jour:
                         fn = 'ie_a%d' % tl
-                        funcs.append('def %s(npc, pc):\n    return rt.dlg_do(npc, pc, IDENT, AREA, %s, journal=%s)\n'
-                                     % (fn, self.g.action_list(acts or []), repr(jour) if jour else 'None'))
+                        funcs.append('def %s(npc, pc):\n    return rt.dlg_do(npc, pc, IDENT, AREA, %s, journal=%s, end=%s)\n'
+                                     % (fn, self.g.action_list(acts or []), repr(jour) if jour else 'None', t['end']))
                         effect = '%s(npc, pc)' % fn
+                    elif t['end']:
+                        effect = 'rt.dlg_end(IDENT)'
                     ans = 0 if t['end'] else self.line(t['next_dlg'] or r, t['next_state'])
                     if any(getattr(a_, 'name', '').lower() == 'startstore' for a_ in (acts or [])):
                         pt = 'B:' + pt      # ToEE opens the barter screen on "B:" responses (vanilla merchants)

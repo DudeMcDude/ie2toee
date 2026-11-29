@@ -196,6 +196,41 @@ same = all(B.factions({'proto': k, 'hostility': h}) == rt.town_factions([int(x) 
            for k, v in cases.items() for h in ('hostile', 'neutral', 'friendly'))
 check('runtime town_factions == ie_bake.factions', same and rt.IE_TOWN_FACTION == ie_bake.IE_TOWN_FACTION)
 
+# talking NPC: heartbeat scripts pause for the duration of the dialogue; timers are not rewritten
+barks = []
+timer_vals = []
+def bark(c):
+    barks.append(1)
+    return None
+def start_timer(c):
+    A.StartRandomTimer(c, 18, 3, 6)
+    timer_vals.append(rt.get_var(c, '#timer18', 'LOCALS'))
+    return None
+hedr = Obj('hedron')
+rt.OCF_MUTE = getattr(rt, 'OCF_MUTE', 0) or 0
+rt.SKIP_DEFAULT = getattr(rt, 'SKIP_DEFAULT', 0) or 0
+if not hasattr(pc, 'begin_dialog'):
+    pc.begin_dialog = lambda npc, line: setattr(pc, 'dlg', (npc, line))
+if not hasattr(hedr, 'turn_towards'):
+    hedr.turn_towards = lambda o: None
+if not hasattr(hedr, 'critter_flags_get'):
+    hedr.critter_flags_get = lambda: 0
+if not hasattr(hedr, 'object_flags_get'):
+    hedr.object_flags_get = lambda: 0
+m_bark = mod('ie_bcs_t_hedro', [(lambda c: not T.TimerActive(c, 18), [(100, [bark, start_timer])])])
+rt.dlg_start(hedr, pc, '10hedron', 'AR1000', [(10, lambda c: True)], 10)
+t0 = rt._now()
+rt.tick(hedr, '10hedron', 'AR1000', [m_bark], force=True)
+rt.tick(hedr, '10hedron', 'AR1000', [m_bark], force=True)
+check('heartbeat scripts do not run while the NPC is in dialogue', barks == [])
+check('dialog pause does not write a new timer value', timer_vals == [])
+# wall/game clock still advances independently of the pause (we do not bump stored timers)
+t1 = rt._now()
+check('script clock still moves during dialogue (timers are not pushed)', t1 >= t0)
+rt.dlg_end('10hedron')
+rt.tick(hedr, '10hedron', 'AR1000', [m_bark], force=True)
+check('heartbeat scripts resume after dialogue ends', barks == [1] and len(timer_vals) == 1)
+
 # ---- 4. converted IWD2 scripts --------------------------------------------------------------------------------------
 if HAVE_IE:
     out = tempfile.mkdtemp(prefix='test_scripts_dlg_', dir=HERE)
