@@ -46,6 +46,28 @@ OIF = {n: 1 << i for i, n in enumerate(
     'LIGHT_MEDIUM LIGHT_LARGE LIGHT_XLARGE PERSISTENT MT_TRIGGERED STOLEN USE_IS_THROW NO_DECAY UBER NO_NPC_PICKUP '
     'NO_RANGED_USE VALID_AI_ACTION DRAW_WHEN_PARENTED EXPIRES_AFTER_USE NO_LOOT USES_WAND_ANIM NO_TRANSFER '
     'NO_TRANSFER_SPECIAL'.split())}
+# Temple+ temple_enums.h / templeplus.constants: OIF_NO_LOOT = 0x1000000 (bit 24). Written on the item
+# *instance* (mob item_flags / item_flag_set), never on a shared vanilla proto such as dagger 4060.
+OIF_NO_LOOT = 0x1000000
+
+def item_instance_flags(base, e=None, no_loot=False, is_weapon=False):
+    """Final obj_f_item_flags for a baked or spawned converted item. ORs Temple+ OIF_NO_LOOT when
+    the converter marked the item unlootable (nameless 001d* creature weapons and other undroppable IE ITMs)."""
+    f = int(base or 0)
+    e = e or {}
+    if is_weapon:
+        f |= OIF['DRAW_WHEN_PARENTED']
+    if e:
+        if e.get('m'):
+            f |= OIF['IS_MAGICAL']
+        if e.get('id'):
+            f |= OIF['IDENTIFIED']
+        else:
+            f &= ~OIF['IDENTIFIED']
+    if no_loot or e.get('nl') or e.get('no_loot') or (e.get('oif', 0) & OIF_NO_LOOT):
+        f |= OIF_NO_LOOT
+    return f
+
 ONF = {n: 1 << i for i, n in enumerate(
     'EX_FOLLOWER WAYPOINTS_DAY WAYPOINTS_NIGHT AI_WAIT_HERE AI_SPREAD_OUT JILTED LOGBOOK_IGNORES UNUSED_00000080 KOS '
     'USE_ALERTPOINTS FORCED_FOLLOWER KOS_OVERRIDE WANDERS WANDERS_IN_DARK FENCE FAMILIAR CHECK_LEADER NO_EQUIP '
@@ -167,23 +189,13 @@ class Baker(object):
             t = T.OBJ_TYPES[otype]
             if q and t in QTY_FIELD:
                 o.set(QTY_FIELD[t], int(q))
-            f = self.proto_flags(pid, 50, OIF, 'OIF_')
-            if t == 'weapon':
-                f |= OIF['DRAW_WHEN_PARENTED']
-            if e.get('m'):
-                f |= OIF['IS_MAGICAL']
-            if e.get('id'):
-                f |= OIF['IDENTIFIED']
-            else:
-                f &= ~OIF['IDENTIFIED']
-            if no_loot or e.get('nl') or e.get('no_loot'):
-                f |= OIF['NO_LOOT']
+            f = item_instance_flags(self.proto_flags(pid, 50, OIF, 'OIF_'), e, no_loot=no_loot,
+                                    is_weapon=(t == 'weapon'))
             o.set('item_flags', f)
             if e.get('c'):
                 self.runtime[T.guid_name(o.id)] = {'k': 'item', 'res': res.lower()}
         elif no_loot:
-            f = self.proto_flags(pid, 50, OIF, 'OIF_') | OIF['NO_LOOT']
-            o.set('item_flags', f)
+            o.set('item_flags', item_instance_flags(self.proto_flags(pid, 50, OIF, 'OIF_'), no_loot=True))
         self.mobs.append(o)
         self.report['items'] += 1
         return o

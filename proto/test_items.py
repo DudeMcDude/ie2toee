@@ -56,6 +56,7 @@ n_claw = entries['001d4s'].get('name')
 check('001d4s inventory name is the stand-in label, not the resref',
       names.get(n_claw) and '001d' not in names[n_claw].lower() and names[n_claw] == claw.get('label'))
 check('001d4s item-map entry is no_loot', bool(entries['001d4s'].get('no_loot')))
+check('001d4s ITEMS entry carries Temple+ OIF_NO_LOOT (0x1000000)', entries['001d4s'].get('oif') == 0x1000000)
 check('resolved spear is not marked no_loot', not entries['00sper01'].get('no_loot') and not entries['00rtave2'].get('no_loot'))
 # a few more dice-named creature weapons
 for ref in ('001d10s', '001d6s', '001d20s'):
@@ -64,6 +65,19 @@ for ref in ('001d10s', '001d6s', '001d20s'):
           ev.get('proto') not in (None, 12011) and ev.get('label') not in ('', '?', ref))
     nid = entries[ref].get('name')
     check(ref + ' name is not the resref', names.get(nid) and names[nid].lower() != ref.lower())
+
+# The flag written onto item instances is Temple+ OIF_NO_LOOT, not only the converter marker.
+import ie_bake
+check('ie_bake.OIF_NO_LOOT is the Temple+ constant 0x1000000', ie_bake.OIF_NO_LOOT == 0x1000000)
+check('OIF[NO_LOOT] matches the Temple+ bit', ie_bake.OIF['NO_LOOT'] == 0x1000000)
+flags = ie_bake.item_instance_flags(0, {'nl': True, 'oif': 0x1000000, 'id': 1}, is_weapon=True)
+check('baked 001d* instance flags include OIF_NO_LOOT', flags & ie_bake.OIF_NO_LOOT == 0x1000000)
+check('baked 001d* instance flags keep other bits (IDENTIFIED, DRAW_WHEN_PARENTED)',
+      flags & ie_bake.OIF['IDENTIFIED'] and flags & ie_bake.OIF['DRAW_WHEN_PARENTED'])
+check('a normal loot item does not get OIF_NO_LOOT',
+      ie_bake.item_instance_flags(0, {'id': 1}, no_loot=False) & ie_bake.OIF_NO_LOOT == 0)
+check('creature-spec no_loot=True is enough to set the instance flag',
+      ie_bake.item_instance_flags(0, no_loot=True) == 0x1000000)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print('%d failed' % len(fails) if fails else 'all passed')
