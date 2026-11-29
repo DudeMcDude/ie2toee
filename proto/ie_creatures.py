@@ -626,12 +626,17 @@ class Converter(object):
                 items.append({'slot': 'armor', 'proto': garb[h % len(garb)], 'ie_type': 'garb (default)', 'enchantment': 0})
             if self.gd.cb.get('default_boots'):
                 items.append({'slot': 'boots', 'proto': self.gd.cb['default_boots'], 'ie_type': 'boots (default)', 'enchantment': 0})
+        # kegs / bridge supports (family mesh, e.g. barrel 11013) stand on proto 14000 only for stats.
+        # The proto's PC mesh would trip the garb pass below and fill the inventory with clothes.
+        mid = self.toee.col(pid, 34).strip() if pid else ''
+        mesh = str(self.toee.meshes.get(int(mid), '')) if mid.isdigit() else ''
+        scenery = (fam and fam.get('id') in ('keg', 'bridge_support')) or bool(spec.get('mesh'))
+        if scenery:
+            spec['portrait'] = 0
         # monsters on a bare PC body (orc = half-orc PC mesh, barbarians, animated plate, ...): IE draws their armour as
         # part of the animation, the CRE carries none, and ToEE renders the body unclothed -> the family's default gear
         # (guidance "gear": [{slot, protos, unless}]), else the class track's garb + boots; never over a worn item
-        mid = self.toee.col(pid, 34).strip() if pid else ''
-        mesh = str(self.toee.meshes.get(int(mid), '')) if mid.isdigit() else ''
-        if track == 'monster' and mesh.lower().startswith('pcs\\'):
+        if track == 'monster' and mesh.lower().startswith('pcs\\') and not scenery:
             # the IE AC already holds the animation's armour (natural_ac above is derived from it): worn default gear
             # spends that budget (guidance "gear_ac" = 3e armour/shield bonus per proto) instead of adding to it, so
             # the heaviest piece that fits is picked and only the rest stays natural armour; never on top of real armour
