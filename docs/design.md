@@ -15,6 +15,37 @@ TC ships code + per-area guidance JSON; player runs the converter on their IWD/I
 7. Objects (entrances, actors, doors, containers, regions, animations) exported as JSON in ToEE tile coords; turning them
    into .mob / protos / scripts is TC work (next milestone).
 
+
+## Occlusion / WED wall polygon flags
+
+WED wall polygons become vertical ToEE clipping (“depth art”) curtains on their baselines
+(`wall_mesh` / `write_clipping` in `proto/ie2toee.py`). Only `wed.walls` are meshed; door
+open/closed polygons are switched at runtime with the door art, not baked in permanently.
+
+Flags (DLTCEP / Near Infinity / infinitier). **Do not follow IESDP on bit 1** — it still
+lists bit 1 as Hovering and bits 2–3 as Cover animations, which is wrong for IWD and IWD2:
+
+| Bit | Value | Name | Converter behaviour |
+|-----|-------|------|---------------------|
+| 0 | 0x01 | ShadeWall | First edge is the baseline and **stays** in the outline (solid wall silhouette). |
+| 1 | 0x02 | SemiTransparent | Recorded only; it is **not** hovering and must not strip vertices. |
+| 2 | 0x04 | HoveringWall | First two vertices are an explicit baseline **excluded** from the outline (cap / overhang). |
+| 3 | 0x08 | CoverAnimations | Recorded only; does not change the outline. |
+| 7 | 0x80 | Door | Seen on some door polygons. |
+
+A hovering wall whose baseline is left in the outline becomes a self-intersecting
+floor-covering curtain (over-occlusion) or fails ear-clip and may leave sliver triangles.
+`wed_outline()` in `proto/ieformats.py` implements the table above.
+
+To inspect a convert: in-game Dungeon Master → Depth Art (`debug.clipping` / `debug.occlusion`),
+or offline:
+
+    python3 proto/audit_wed_occlusion.py --game <IE install> --prefix I2 \
+        --out /tmp/occlusion-audit --write-clipping --overlays auto
+
+The same check is invoked from `convert()` (`warn_converted_walls`) so zero-triangle or
+partial outlines show up in the convert log. Do not commit the meshes or overlay images.
+
 ## Real-data results (IWD1, 2026-10-17)
 - All 128 IWD areas resolve and parse; AR1000, AR2100, AR1001 converted and loaded in Temple+ (maps 5900-5902).
 - Calibration against an independent hand-made World Builder conversion of the same area: 89.1 % subtile walk/non-walk agreement, 80.2 % of tiles
