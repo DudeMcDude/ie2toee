@@ -158,7 +158,7 @@ class Gen(object):
         self._note_var(call, 'T')
         args = self._args(call, sig)
         obj = call.args[0] if call.args else None
-        if (name == 'Entered' and isinstance(obj, S.Obj) and not obj.chain
+        if (name in ('Entered', 'IsOverMe') and isinstance(obj, S.Obj) and not obj.chain
                 and set(obj.filt or {}) == {'EA'} and self.arg(obj.filt['EA'], ('I', '', 'EA')) == '2'):
             # [PC] matches the actual entrant, including a party member other than Player1.
             args = ['party=True']
@@ -203,6 +203,8 @@ class Gen(object):
             return 'A.ActionOverride(c, %s, lambda c: %s)' % (self.arg(call.args[0]), self.action(call.args[1]))
         if name.lower() == 'triggeractivation' and len(call.args) == 2:
             region = call.args[0]
+            if isinstance(region, S.Obj) and not region.name and not region.filt and [x.lower() for x in region.chain] == ['myself']:
+                return 'A.TriggerActivation(c, c.region_name, %s)' % self.arg(call.args[1])
             if isinstance(region, S.Obj) and region.name and not region.chain:
                 return 'A.TriggerActivation(c, %s, %s)' % (pystr(region.name), self.arg(call.args[1]))
         return 'A.%s(%s)' % (name, ', '.join(['c'] + self._args(call, sig)))

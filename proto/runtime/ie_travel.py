@@ -293,23 +293,34 @@ def _triggers(area, trigs, party, pts):
                 break
         was = _inside.get(k)
         _inside[k] = who
-        if who is None or was is not None:
+        if who is None:
             continue
         try:
             import ie_runtime as rt
             mod = __import__(r['module'])
+            occupancy = getattr(mod, 'CHECKS_REGION_OCCUPANTS', False)
+            if was is not None and not occupancy:
+                continue
             source_area = area[2:] if area.startswith('I2') else area
             ident = 'area_' + source_area.upper()
-            ctx = rt.Ctx(None, who, ident, source_area.upper(), {'Entered': who})
+            if occupancy:
+                ident += '_' + r['name'].lower()
+                if ident in rt._queues:
+                    continue
+            ctx = rt.Ctx(None, who, ident, source_area.upper(), {'Entered': who} if was is None else {})
+            ctx.region_name = r['name']
+            if occupancy:
+                ctx.region_occupants = [p for p, (px, py) in zip(party, pts) if near_region(px, py, r['poly'], 0)]
             # A trapped IE proximity region without the reset flag disarms on entry.
             # Keep its state across map visits and saves, even if a follower arrives later.
             used = '__ie_region_fired_' + r['name']
             if r.get('one_shot') and rt.get_var(ctx, used, 'MYAREA'):
                 continue
-            rt.run_script(ctx, mod.BLOCKS)
-            if r.get('one_shot'):
+            matched = rt.run_script(ctx, mod.BLOCKS)
+            if r.get('one_shot') and (not occupancy or matched):
                 rt.set_var(ctx, used, 'MYAREA', 1)
-            _log('%s: %s entered (%s)' % (area, r['name'], r['module']))
+            if was is None:
+                _log('%s: %s entered (%s)' % (area, r['name'], r['module']))
         except Exception as e:
             _log('trigger %s %s failed: %s' % (area, r['name'], e))
 

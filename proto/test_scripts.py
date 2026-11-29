@@ -126,6 +126,27 @@ check('Entered([PC]) remembers the actual party member', T.Entered(entry, party=
       and entry.last_trigger == entrant and 'Entered' not in entry.events)
 Game.party.remove(entrant)
 
+region = rt.Ctx(None, pc, 'SherincalAttack', 'AR4000')
+region.region_occupants = (entrant,)
+check('a named party slot must be inside the region', not T.IsOverMe(region, pc)
+      and T.IsOverMe(region, entrant) and region.last_trigger == entrant)
+check('an unresolved regional target never matches the party', not T.IsOverMe(region, None))
+
+# Multiple ARE rows can share Illium's script name. Only the matching tier is present.
+rt.AREA_MAPS['AR4000'] = 5147
+variants = [Obj('Illium tier %d' % rank) for rank in (1, 2, 3)]
+placements = {}
+for i, actor in enumerate(variants):
+    ident = '40ilium_%d' % i
+    placements[ident] = {'area_spawn': ('AR4000', 1 << i, 9, 11)}
+    actor.map = 5147
+    OBJS[actor.id] = actor
+    rt._bound[actor.id] = (ident, 'AR4000')
+rt._aliases['AR4000'] = {'illium': placements}
+for rank in (1, 2, 3):
+    rt.ie_vars.put('AR4000:ie2toee_spawn_difficulty', rank)
+    check('Illium resolves on encounter tier %d' % rank, rt.N(region, 'Illium') is variants[rank - 1])
+
 # A door may poll its script before all named actors have bound on map load.
 guard_ctx = rt.Ctx(None, None, 'AR3001_Door3', 'AR3001')
 check('unresolved door guard is not dead', not T.Dead(guard_ctx, None))
@@ -134,8 +155,7 @@ rt.set_var(guard_ctx, 'SPRITE_IS_DEAD09_HobDGu', 'GLOBAL', 1)
 check('the original guard death variable works without a loaded object', T.Dead(guard_ctx, '09_HobDGu'))
 
 old_orc = rt.Ctx(None, None, '31orcold', 'AR3101')
-rt._aliases['AR3101'] = {'06_bug_03': '31bugb01_36'}
-rt._named_spawns['AR3101'] = {'06_bug_03': {'area_spawn': ('AR3101', 4, 6, 8)}}
+rt._aliases['AR3101'] = {'06_bug_03': {'31bugb01_36': {'area_spawn': ('AR3101', 4, 6, 8)}}}
 rt.ie_vars.put('AR3101:ie2toee_spawn_difficulty', 1)
 check('Old Orc ignores the guard omitted at this encounter tier', T.Dead(old_orc, '06_Bug_03'))
 check('Old Orc still requires the first guard to die', not T.Dead(old_orc, '06_Bug_01'))

@@ -134,14 +134,14 @@ def give_spells(o, spec):
             d = _given.setdefault(_okey(o), {})
             d[s['res']] = d.get(s['res'], 0) + int(s.get('n', 0))
             got.append((s['res'], s['toee'], s['cls'], s['lvl'], s.get('n', 0)))
-        except Exception, e:
+        except Exception as e:
             log('grant %s failed: %s' % (s, e))
     strat = spec.get('ai_strategy')
     _strategy[_okey(o)] = strat
     if strat:
         try:
             o.ai_strategy_set_custom(list(strat), 1)
-        except Exception, e:
+        except Exception as e:
             log('ai_strategy_set_custom failed: %s' % e)
     return got
 
@@ -189,7 +189,7 @@ def _near_point(caster, pt):
                 best, bd = c, d
         if best is not None and bd < 15:
             return best
-    except Exception, e:
+    except Exception as e:
         log('point target: %s' % e)
     return caster
 
@@ -208,9 +208,17 @@ def cast(caster, spell, target=None, mode='spell', point=None):
             n = ie_spawn.summon(caster, res, target, pt)
             if n is not None:
                 return n and 1 or None
-        except Exception, ex:
+        except Exception as ex:
             log('summon %s failed: %s' % (res, ex))
     e = entry(res) if res else None
+    if IN_GAME and mode == 'apply' and caster is None and target is not None and e and e.get('region_lightning'):
+        count, sides, bonus, dc = e['region_lightning']
+        damage = dice_new('%dd%d' % (count, sides))
+        damage.bonus = bonus
+        game.particles('sp-Shocking Grasp', target)
+        target.reflex_save_and_damage(OBJ_HANDLE_NULL, dc, D20_Save_Reduction_Half, D20STD_F_NONE,
+                                      damage, D20DT_ELECTRICITY, D20DAP_UNSPECIFIED)
+        return 1
     if not e or e.get('t') is None:
         log('UNMAPPED %s (%s) mode=%s class=%s' % (res, spell, mode, (e or {}).get('c')))
         return None
@@ -238,6 +246,6 @@ def cast(caster, spell, target=None, mode='spell', point=None):
         log('CAST %s -> %d (%s) by %s on %s mode=%s class=%s lvl=%d' % (res, sid, e.get('n'), caster, target, mode,
                                                                        key, lvl))
         return sid
-    except Exception, ex:
+    except Exception as ex:
         log('cast %s failed: %s' % (res, ex))
         return None

@@ -354,6 +354,8 @@ def bcs_module(game, ids, resref, ident, area, gen):
     src.append(']\n')
     if any(t.name == 'CheckDoorFlags' for trig, _ in b.blocks for t in trig):
         src.append('CHECKS_DOOR_FLAGS = True\n')
+    if any(t.name.lower() == 'isoverme' for trig, _ in b.blocks for t in trig):
+        src.append('CHECKS_REGION_OCCUPANTS = True\n')
     # Opposite sides of the fortress gate share a global. The locked side
     # needs to evaluate its original unlock response even before anyone clicks.
     for trig, resp in b.blocks:

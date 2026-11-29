@@ -118,6 +118,8 @@ class Ctx(object):
         self.me, self.other, self.ident, self.area = me, other, ident, area
         self.events = events or {}
         self.last_trigger = None
+        self.region_name = None
+        self.region_occupants = ()
         self.script = None      # the BCS module being evaluated (ChangeCurrentScript)
     def __repr__(self):
         return 'Ctx(%s)' % self.ident
@@ -276,19 +278,15 @@ def O(c, name, inner=None):
     log_once('obj:' + n, 'IE_UNSUPPORTED object %s' % name)
     return None
 
-_aliases = {}   # area -> {ARE actor name (lower): ident}
-_named_spawns = {}   # difficulty-limited placements, indexed by ARE actor name
+_aliases = {}   # area -> {ARE actor name: {converted ident: placement}}
 
-def _actor_ident(area, name):
+def _actor_placements(area, name):
     if area not in _aliases:
         m = {}
-        _named_spawns[area] = {}
         try:
             for s_ in __import__('ie_creatures_' + area.lower()).CREATURES:
                 if s_.get('ident') and s_.get('actor'):
-                    m[s_['actor'].lower()] = s_['ident']
-                    if s_.get('area_spawn'):
-                        _named_spawns[area][s_['actor'].lower()] = s_
+                    m.setdefault(s_['actor'].lower(), {})[s_['ident']] = s_
         except Exception:
             pass
         try:   # the baked area actors: names an ARE actor like the IE engine resolves it (from main f0052ef)
@@ -299,7 +297,7 @@ def _actor_ident(area, name):
                     seen.setdefault(sp['actor'].lower(), set()).add(sp['ident'])
             for a_, ids_ in seen.items():
                 if len(ids_) == 1:
-                    m.setdefault(a_, ids_.pop())
+                    m.setdefault(a_, {ids_.pop(): {}})
         except Exception:
             pass
         _aliases[area] = m
@@ -315,13 +313,12 @@ def N(c, name):
         # ARE names identify a placement on this map. An omitted placement
         # cannot be satisfied by a binding left over from another map.
         area = re.sub('^I2(?=AR)', '', c.area.upper())
-        idt = _actor_ident(area, name)
-        if idt:
-            spec = _named_spawns.get(area, {}).get(name.lower())
-            if spec and not area_spawn_allowed(spec):
-                return None
+        placements = _actor_placements(area, name)
+        if placements:
             for key, (ident, bound_area) in _bound.items():
-                if ident != idt or (bound_area or '').upper() not in (area, 'I2' + area):
+                if ident not in placements or (bound_area or '').upper() not in (area, 'I2' + area):
+                    continue
+                if not area_spawn_allowed(placements[ident]):
                     continue
                 try:
                     obj = game.get_obj_by_id(key)
@@ -563,6 +560,12 @@ class _Triggers(object):
         if who is None or not (who in _party() if party else obj is not None and who == obj):
             return False
         return self._event(c, 'Entered')
+    def IsOverMe(self, c, obj=None, party=False):
+        for occupant in c.region_occupants:
+            if (party and occupant in _party()) or occupant == obj:
+                c.last_trigger = occupant
+                return True
+        return False
     def Clicked(self, c, obj=None):
         who = c.events.get('Clicked')
         return who is not None and (who == obj or (who in _party() and obj in _party())) and self._event(c, 'Clicked')
@@ -599,8 +602,8 @@ class _Triggers(object):
             # The Old Orc waits for his four guards, but on lower encounter tiers
             # the ARE omits the last two. Only waive guards omitted on this visit.
             if o is None and c and c.area == 'AR3101' and c.ident == '31orcold' and n in ('06_bug_03', '06_bug_04'):
-                spec = _named_spawns.get(c.area, {}).get(n)
-                return bool(spec and not area_spawn_allowed(spec))
+                placements = _actor_placements(c.area, n)
+                return bool(placements and not any(area_spawn_allowed(s) for s in placements.values()))
             return o is not None and _dead(o)
         o = N(c, name)
         return o is not None and _dead(o)
@@ -1019,6 +1022,8 @@ class _Actions(object):
     def TriggerActivation(self, c, region, state):
         if isinstance(region, str) and c.area:
             # Zero means no override. Keep explicit off and on distinct across saves.
+            if isinstance(state, str):
+                state = state.upper() not in ('FALSE', '0')
             set_var(c, '__ie_region_active_' + region, c.area.upper().replace('I2AR','AR'), 1 if state else -1)
     def IncrementGlobal(self, c, name, scope, v): set_var(c, name, scope, get_var(c, name, scope) + v)
     def SetCreatureAreaFlag(self, c, obj, mask, enabled):

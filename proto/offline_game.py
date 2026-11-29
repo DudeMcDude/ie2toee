@@ -238,8 +238,9 @@ class Actor(InventoryHolder):
     def object_flag_unset(self, flag):
         self.object_flags &= ~flag
 
-    def move(self, loc):
+    def move(self, loc, off_x=0.0, off_y=0.0):
         self.location = loc
+        self.off_x, self.off_y = off_x, off_y
         self.destination = self.target = None
 
     def destroy(self):
