@@ -219,6 +219,37 @@ rt.dlg_end('10hedron')
 rt.tick(hedr, '10hedron', 'AR1000', [m_bark], force=True)
 check('heartbeat scripts resume after dialogue ends', barks == [1] and len(timer_vals) == 1)
 
+# ie_bark: every FloatMessage / DisplayString* path shares one helper (dialogue-line bubble + in-dialogue skip)
+floats = []
+hedr.float_line = lambda *a, **k: floats.append(('line', a, k))
+hedr.float_text_line = lambda *a, **k: floats.append(('text', a, k))
+# no BARKS_SID / ie_strings in the offline test -> speech_bubble falls back to float_text_line
+rt.dlg_start(hedr, pc, '10hedron', 'AR1000', [(10, lambda c: True)], 10)
+rt.ie_bark(hedr, 8117, 'Ye lookin\' for a drink?')
+rt.A.FloatMessage(type('C', (), {'me': hedr, 'area': 'AR1000'})(), hedr, 8117)
+check('ie_bark and FloatMessage are silent while that NPC is in dialogue', floats == [])
+other = Obj('screed')
+other.float_line = lambda *a, **k: floats.append(('other', a, k))
+other.float_text_line = lambda *a, **k: floats.append(('other-text', a, k))
+# offline _dialog_ui_state is None (no gamedialog), so only the talking NPC is blocked; others may still bark
+rt.ie_bark(other, 1, 'hey')
+check('ie_bark still works for a different NPC when no dialogue UI is up', any(x[0].startswith('other') for x in floats))
+rt.dlg_end('10hedron')
+floats[:] = []
+# a tiny ie_strings stand-in so the helper prefers the dialogue-line bubble
+import types, sys
+mod = types.ModuleType('ie_strings')
+mod.BARKS_SID = 1499
+sys.modules['ie_strings'] = mod
+hedr.scripts = {1: 0}
+# san_dialog may be a name; speech_bubble uses san_dialog from runtime
+if not hasattr(rt, 'san_dialog'):
+    rt.san_dialog = 1
+    # speech_bubble refers to global san_dialog imported from toee; in tests it may be undefined.
+# Call speech_bubble via ie_bark after dialogue: should attempt a bubble (line or text fallback)
+rt.ie_bark(hedr, 8118, 'Come in, come in.')
+check('ie_bark resumes after dialogue ends', len(floats) >= 1)
+
 # ---- 4. converted IWD2 scripts --------------------------------------------------------------------------------------
 if HAVE_IE:
     out = tempfile.mkdtemp(prefix='test_scripts_dlg_', dir=HERE)
