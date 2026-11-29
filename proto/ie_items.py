@@ -871,6 +871,7 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
         e['name'] = nid
         if it and 'droppable' not in (it.flags or []) and not e.get('rt_token'):
             e['no_loot'] = True
+            e['oif'] = 0x1000000   # Temple+ OIF_NO_LOOT, written onto the item instance at bake/runtime
         entries[r] = e
     # inventory icons
     icon_ids = {}
@@ -938,9 +939,10 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
                             items=_resolved_stack(m, c['items'])))
         cons[ar.upper()] = lst
     sto = store_data(game, stores, m.g['store_container'][0], log)
-    keep = ('proto', 'conds', 'worth', 'name', 'icon_id', 'ident', 'qty', 'charges', 'magic', 'kind', 'status', 'weight', 'thrown', 'no_loot')
+    keep = ('proto', 'conds', 'worth', 'name', 'icon_id', 'ident', 'qty', 'charges', 'magic', 'kind', 'status', 'weight', 'thrown', 'no_loot', 'oif')
     short = {'proto': 'p', 'conds': 'c', 'worth': 'w', 'name': 'n', 'icon_id': 'i', 'ident': 'id', 'qty': 'q',
-             'charges': 'ch', 'magic': 'm', 'kind': 'k', 'status': 's', 'weight': 'wt', 'thrown': 't', 'no_loot': 'nl'}
+             'charges': 'ch', 'magic': 'm', 'kind': 'k', 'status': 's', 'weight': 'wt', 'thrown': 't', 'no_loot': 'nl',
+             'oif': 'oif'}
     items = {r: {short[k]: e[k] for k in keep if e.get(k) not in (None, [], 0, '') or k == 'ident'}
              for r, e in entries.items() if e.get('proto')}
     with open(os.path.join(out, 'ie_itemmap.py'), 'w') as f:
