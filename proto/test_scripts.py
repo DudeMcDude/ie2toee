@@ -114,6 +114,22 @@ rt.VARS.clear()
 rt.AREA_MAPS = {'AR1000': 5031, 'AR1200': 5040}
 A, T = rt.A, rt.T
 
+# A timed last action followed by Continue must leave the prism ready for
+# the next click once the remaining script blocks have run.
+console = rt.Ctx(None, pc, 'test_prism_control', 'AR4102')
+queued = []
+Game.timeevent_add = lambda self, *args: queued.append(args)
+rt.run_script(console, [
+    (lambda c: True, [(100, [lambda c: 6, rt.CONT])]),
+    (lambda c: True, [(100, [lambda c: A.SetGlobal(c, 'fired', 'MYAREA', 1)])]),
+])
+check('Continue after a timed final action leaves the control ready',
+      rt.get_var(console, 'fired', 'MYAREA') == 1 and not queued and console.ident not in rt._queues)
+rt.skill_use_magic_device = 18
+pc.skill_level_get = lambda skill: 7 if skill == rt.skill_use_magic_device else 0
+check('numeric and named IWD2 Use Magic Device both select the native skill',
+      T.CheckSkillGT(console, pc, 6, 14) and T.CheckSkillGT(console, pc, 6, 'Use_Magic_Device'))
+
 # A beetle disposal trigger in AR4000 uses Entered([beetle]) followed by
 # ActionOverride(LastTrigger,DestroySelf). A PC crossing it must survive.
 entrant = Obj('second party member')

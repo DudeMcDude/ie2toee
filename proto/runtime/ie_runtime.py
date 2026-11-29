@@ -814,10 +814,18 @@ def _align_match(ieval, toee):
         return lo == ge
     return True
 
+_IWD2_SKILLS = ('alchemy', 'animal_empathy', 'bluff', 'concentration', 'diplomacy',
+                'disable_device', 'hide', 'intimidate', 'knowledge_arcana', 'move_silently',
+                'open_lock', 'pick_pocket', 'search', 'spellcraft', 'use_magic_device',
+                'wilderness_lore')
+
 def _ie_skill(obj, sk):
     """IWD2 SKILLS.IDS name -> the ToEE skill rank (unknown skills: 0, logged)"""
     if obj is None or not IN_GAME:
         return 0
+    # Compiled BCS passes SKILLS.IDS indices. Dialogue source can pass names.
+    if isinstance(sk, int) and 0 <= sk < len(_IWD2_SKILLS):
+        sk = _IWD2_SKILLS[sk]
     n = 'skill_' + re.sub(r'[^a-z]+', '_', str(sk).lower()).strip('_')
     n = {'skill_alchemy': 'skill_craft', 'skill_wilderness_lore': 'skill_wilderness_lore', 'skill_animal_empathy': 'skill_handle_animal'}.get(n, n)
     if n not in globals():
@@ -1056,6 +1064,14 @@ class _Actions(object):
     def SetNumTimesTalkedTo(self, c, n): set_var(c, '#talked', 'LOCALS', n)
     def Wait(self, c, secs): return secs
     def SmallWait(self, c, ticks): return max(1, ticks // 15)
+    def AdvanceTime(self, c, seconds):
+        # An IE hour takes 300 script seconds. Temple+ takes calendar milliseconds.
+        if IN_GAME and seconds > 0:
+            remaining = seconds * 12000
+            while remaining:
+                delta = min(remaining, 2147483647)
+                game.gametime_add(delta)
+                remaining -= delta
     def SetDialogueRange(self, c, r): DIALOG_RANGE[c.ident] = r
     def ClearAllActions(self, c):
         _queues.pop(c.ident, None); _busy.pop(c.ident, None)
@@ -1215,6 +1231,13 @@ class _Actions(object):
             game.party[0].money_adj(gp * 100)
     def FloatMessage(self, c, obj, strref): return self.DisplayStringHead(c, obj, strref)
     def DisplayString(self, c, obj, strref): return self.DisplayStringHead(c, obj, strref)
+    def DisplayMessage(self, c, strref):
+        msg = text(strref)
+        log('MESSAGE %s' % msg)
+        if IN_GAME:
+            game.create_history_freeform(msg + '\n\n')
+            if game.leader:
+                game.leader.float_text_line(msg, 0)
     def DisplayStringHead(self, c, obj, strref):
         txt = text(strref)
         log('FLOAT %s' % txt)
@@ -1659,6 +1682,8 @@ def play_sequence(obj, seq, c=None):
     return None
 
 def _on_waypoints(o):
+    if o.type != obj_t_npc:
+        return False
     try:
         return (o.npc_flags_get() & (ONF_WAYPOINTS_DAY | ONF_WAYPOINTS_NIGHT)) != 0
     except Exception:
@@ -1666,11 +1691,12 @@ def _on_waypoints(o):
 
 def _walk(o, u, v):
     loc = location_from_axis(u, v)
-    try:   # ToEE NPCs walk back to their standpoint when idle: move it with them (IE has no such pull)
-        for sp in (STANDPOINT_DAY, STANDPOINT_NIGHT):
-            o.standpoint_set(sp, -1, loc, game.leader.map, 0.0, 0.0)
-    except Exception as e:
-        log_once('standpoint', 'IE_ERR standpoint_set: %s' % e)
+    if o.type == obj_t_npc:   # An idle NPC walks back to its standpoint.
+        try:
+            for sp in (STANDPOINT_DAY, STANDPOINT_NIGHT):
+                o.standpoint_set(sp, -1, loc, game.leader.map, 0.0, 0.0)
+        except Exception as e:
+            log_once('standpoint', 'IE_ERR standpoint_set: %s' % e)
     try:
         o.run_to(loc)       # Temple+: makes NPCs path to the location (walk/run per AI)
     except Exception:
@@ -1830,7 +1856,9 @@ def run_script(c, blocks):
             if cont:
                 pend.extend(acts[:-1]); continue
             acts = pend + acts; del pend[:]
-        run_actions(c, acts)
+        # Continue controls block evaluation. Queuing it after a timed final
+        # action would leave a finished control busy and swallow the next click.
+        run_actions(c, acts[:-1] if cont else acts)
         if not cont:
             return True
     return False
