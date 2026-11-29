@@ -743,6 +743,8 @@ def convert(game, area, outdir, map_id, ground_id, guidance, preview=False, clos
     report['widened_cells'] = are.widened
     nclip, ntri = write_clipping(wed.walls, pl, H, mapdir, os.path.join(outdir, 'art', 'clip', name), name)
     report['clipping'] = dict(meshes=nclip, triangles=ntri, wall_polygons=len(wed.walls))
+    from audit_wed_occlusion import warn_converted_walls
+    warn_converted_walls(wed.walls, name)
     report['pathnodes'] = write_pathnodes(U, V, kind, mapdir, guidance['pathnode_spacing_tiles'], guidance['pathnode_link_tiles'])
     open(os.path.join(mapdir, 'map.prp'), 'wb').write(struct.pack('<iiQQ', ground_id, 0, MAP_LIMIT, MAP_LIMIT))
     open(os.path.join(mapdir, 'global.lit'), 'wb').write(struct.pack('<2i3f3f2f3f', 1, 3, 1.5, 1.5, 1.5, 0, 0, 0, -0.6324094, -0.7746344, 0, 0, 0))
