@@ -658,10 +658,7 @@ class Converter(object):
         mesh = str(self.toee.meshes.get(int(mid), '')) if mid.isdigit() else ''
         scenery = (fam and fam.get('id') in ('keg', 'bridge_support')) or bool(spec.get('mesh'))
         if fam and fam.get('id') == 'keg':
-            try:
-                from ie_portraits import KEG_ID
-            except Exception:
-                KEG_ID = 14010
+            from ie_portraits import KEG_ID
             spec['portrait'] = KEG_ID
         elif scenery:
             spec['portrait'] = 0

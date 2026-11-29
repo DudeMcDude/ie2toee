@@ -820,7 +820,7 @@ def icon_frame(game, ref, loader=None):
     return b.frames[best]
 
 
-def store_data(game, stores, container, log=print):
+def store_data(game, stores, mapper, log=print):
     result = {}
     for name in stores:
         try:
@@ -829,8 +829,8 @@ def store_data(game, stores, container, log=print):
             log('warning: store %s not converted (%s)' % (name, ex))
             continue
         result[name.lower()] = dict(type=store.type, sell=store.sell_markup, buy=store.buy_markup,
-            identify_price=store.id_price, allow=store.allow, cures=len(store.cures), container=container,
-            items=_resolved_store_stack(m, store.items))
+            identify_price=store.id_price, allow=store.allow, cures=len(store.cures), container=mapper.g['store_container'][0],
+            items=_resolved_store_stack(mapper, store.items))
     return result
 
 
@@ -938,7 +938,7 @@ def convert(game, out, toee, tp=None, options=None, areas=(), stores=(), objects
                             proto=b[0], label=b[1], lock=c['lock'], trapped=c['trapped'], key=c['key'],
                             items=_resolved_stack(m, c['items'])))
         cons[ar.upper()] = lst
-    sto = store_data(game, stores, m.g['store_container'][0], log)
+    sto = store_data(game, stores, m, log)
     keep = ('proto', 'conds', 'worth', 'name', 'icon_id', 'ident', 'qty', 'charges', 'magic', 'kind', 'status', 'weight', 'thrown', 'no_loot', 'oif')
     short = {'proto': 'p', 'conds': 'c', 'worth': 'w', 'name': 'n', 'icon_id': 'i', 'ident': 'id', 'qty': 'q',
              'charges': 'ch', 'magic': 'm', 'kind': 'k', 'status': 's', 'weight': 'wt', 'thrown': 't', 'no_loot': 'nl',

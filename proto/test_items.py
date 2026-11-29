@@ -40,7 +40,8 @@ check('001d4s is a creature-weapon stand-in, not generic rope',
       claw.get('kind') == 'weapon' and claw.get('proto') not in (None, 12011) and claw.get('label') not in ('', '?', '001d4s'))
 # names + icons go through convert() without baking BAMs
 tmp = tempfile.mkdtemp(prefix='ie2toee-items-')
-entries, _cons, _sto = ie_items.convert(g, tmp, TOEE, icons=False, log=lambda *a, **k: None)
+entries, _cons, _sto = ie_items.convert(g, tmp, TOEE, stores=['10guthe'], icons=False, log=lambda *a, **k: None)
+check('Guthewulfe sells the converted Targos stock', bool(_sto['10guthe']['items']))
 # 00rtave2 should be named like the spear, not the token resref
 n_tok = entries['00rtave2'].get('name')
 n_sp = entries['00sper01'].get('name')

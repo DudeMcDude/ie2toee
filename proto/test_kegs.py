@@ -23,10 +23,8 @@ import iefs, iecre, ieformats, ie_creatures, toeedata
 
 g = iefs.IEGame(IE)
 cv = ie_creatures.Converter(g, ie_creatures.ToEEIndex(toeedata.ToEEData(TOEE)))
-try:
-    from ie_portraits import KEG_ID as keg_id
-except Exception:
-    keg_id = 14010
+from ie_portraits import ART_IDS, KEG_ID as keg_id
+check('keg portrait slots are separate from NPC portraits', all(abs(keg_id - pid) >= 5 for pid, name in ART_IDS.values()))
 actors = ieformats.Are(g.read('AR1001', 'are')).actors
 kegs = []
 for actor in actors:
