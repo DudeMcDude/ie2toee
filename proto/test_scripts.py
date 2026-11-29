@@ -124,13 +124,23 @@ check('missing or unrelated beetle leaves the entry event untouched',
       entry.events.get('Entered') == entrant)
 check('Entered([PC]) remembers the actual party member', T.Entered(entry, party=True)
       and entry.last_trigger == entrant and 'Entered' not in entry.events)
-Game.party.remove(entrant)
 
 region = rt.Ctx(None, pc, 'SherincalAttack', 'AR4000')
 region.region_occupants = (entrant,)
 check('a named party slot must be inside the region', not T.IsOverMe(region, pc)
       and T.IsOverMe(region, entrant) and region.last_trigger == entrant)
 check('an unresolved regional target never matches the party', not T.IsOverMe(region, None))
+
+clicked = rt.Ctx(None, entrant, 'console', 'AR4102', {'Clicked': entrant})
+clicked.region_name = 'console'
+responses = []
+rt.run_script(clicked, [
+    (lambda c: T.Clicked(c, pc) and False, [(100, [lambda c: responses.append('far')])]),
+    (lambda c: T.Clicked(c, pc), [(100, [lambda c: responses.append(c.last_trigger)])]),
+])
+check('one click reaches the matching range branch and retains its operator', responses == [entrant]
+      and 'Clicked' not in clicked.events)
+Game.party.remove(entrant)
 
 # Multiple ARE rows can share Illium's script name. Only the matching tier is present.
 rt.AREA_MAPS['AR4000'] = 5147

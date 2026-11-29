@@ -16,6 +16,7 @@ from ie_world_routes import ICE_TEMPLE, SHAENGARNE
 def collect(workdir, areas, text=None, game=None):
     """areas: {AREA: map_id}; text: strref -> str (info point texts). Returns (data dict, [problem strings])."""
     data, problems = {}, []
+    ids = None
     for area, mid in sorted(areas.items()):
         o = json.load(open(os.path.join(workdir, area + '_objects.json')))
         ents = {}
@@ -26,6 +27,18 @@ def collect(workdir, areas, text=None, game=None):
         for r in o['regions']:
             if area.startswith('I2') and area[2:] in SHAENGARNE + ICE_TEMPLE and r['type'] != 'travel' and r.get('script') and game and game.exists(r['script'], 'bcs'):
                 trigger = dict(name=r['name'], poly=r['poly'], module='ie_bcs_%s_area' % r['script'].lower())
+                if r.get('launch') and any(r['launch']):
+                    trigger['launch'] = r['launch']
+                if r['type'] == 'info' and r['poly']:
+                    import iescript
+                    if ids is None:
+                        ids = iescript.IdsSet(game)
+                    script = iescript.Bcs(game.read(r['script'], 'bcs'), ids, r['script'])
+                    if any(t.name.lower() == 'clicked' for ts, _ in script.blocks for t in ts):
+                        trigger['clickable'] = True
+                        if r.get('bounds'):
+                            x0, y0, x1, y1 = r['bounds']
+                            trigger['center'] = [(x0+x1)//2, (y0+y1)//2]
                 if area[2:] in ICE_TEMPLE:
                     trigger['active_at_start'] = int(not (r.get('flags', 0) & 256))
                 if r['type'] == 'trap' and r.get('trapped') and not r.get('flags', 0) & 2:
@@ -81,6 +94,14 @@ def write_info_regions(data, outdir):
     os.makedirs(outdir, exist_ok=True); n = 0
     for area, d in sorted(data.items()):
         regs = [dict(id=k, name=r['name'], poly=r['poly'], text=r['text']) for k, r in enumerate(d.get('infos') or ())]
+        by_name = {r['name']: r for r in regs}
+        for trigger in d.get('triggers', ()):
+            if trigger.get('clickable'):
+                name = trigger['name']
+                if name not in by_name:
+                    by_name[name] = dict(id=len(regs), name=name, poly=trigger['poly'], text='')
+                    regs.append(by_name[name])
+                by_name[name]['scripted'] = True
         if regs:
             json.dump({'area': area, 'map': d['map'], 'regions': regs}, open(os.path.join(outdir, '%d.json' % d['map']), 'w'), indent=0)
             n += len(regs)

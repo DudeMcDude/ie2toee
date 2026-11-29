@@ -278,6 +278,35 @@ def tick(gen):
 _inside = {}   # (area, region name) -> party member inside last poll
 
 
+def _control_context(rt, area, region, user, clicked=False):
+    source = area[2:] if area.startswith('I2') else area
+    ident = 'area_' + source + '_' + region['name'].lower()
+    ctx = rt.Ctx(None, user, ident, source, {'Clicked': user} if clicked else {})
+    ctx.region_name = region['name']
+    ctx.region_center = region.get('center')
+    ctx.region_launch = region.get('launch')
+    ctx.last_trigger = user
+    return ctx
+
+
+def click_region(map_id, name, user):
+    import ie_runtime as rt
+    area = _data().BY_MAP.get(map_id)
+    if not area or user not in game.party or user.map != map_id:
+        return False
+    for region in _data().AREAS[area].get('triggers', ()):
+        if region['name'] != name or not region.get('clickable'):
+            continue
+        if 'active_at_start' in region and not _region_enabled(area, region):
+            return False
+        ctx = _control_context(rt, area, region, user, True)
+        if ctx.ident not in rt._queues:
+            rt.set_var(ctx, '__ie_clicker_' + name, 'MYAREA', list(game.party).index(user) + 1)
+            rt.run_script(ctx, __import__(region['module']).BLOCKS)
+        return True
+    return False
+
+
 def _triggers(area, trigs, party, pts):
     """Evaluate entry events, occupancy tests and enabled polygonless script regions."""
     for r in trigs:
@@ -295,11 +324,25 @@ def _triggers(area, trigs, party, pts):
         # Some ARE regions (including the Ice Temple mirrors) have no vertices.
         # Scripts activate them remotely. They have no Entered event to deliver.
         remote = not r['poly']
-        if who is None and not remote:
+        control = r.get('clickable')
+        if who is None and not remote and not control:
             continue
         try:
             import ie_runtime as rt
             mod = __import__(r['module'])
+            if control:
+                # The user's original click may order a walk to the controls.
+                # Subsequent script rounds must retain LastTrigger without reissuing Clicked.
+                slot = rt.get_var(None, '__ie_clicker_' + r['name'], area.replace('I2AR', 'AR'))
+                if 0 < slot <= len(game.party):
+                    ctx = _control_context(rt, area, r, game.party[slot - 1])
+                    if ctx.ident not in rt._queues:
+                        if who is not None and was is None:
+                            ctx.events['Entered'] = who
+                        rt.run_script(ctx, mod.BLOCKS)
+                    continue
+                if who is None:
+                    continue
             occupancy = getattr(mod, 'CHECKS_REGION_OCCUPANTS', False)
             if was is not None and not occupancy:
                 continue
@@ -312,6 +355,7 @@ def _triggers(area, trigs, party, pts):
             entered = who is not None and was is None
             ctx = rt.Ctx(None, who, ident, source_area.upper(), {'Entered': who} if entered else {})
             ctx.region_name = r['name']
+            ctx.region_launch = r.get('launch')
             if occupancy:
                 ctx.region_occupants = [p for p, (px, py) in zip(party, pts) if near_region(px, py, r['poly'], 0)]
             # A trapped IE proximity region without the reset flag disarms on entry.

@@ -254,6 +254,8 @@ class Are:
             typ = struct.unpack_from('<H', data, o + 0x20)[0]
             nv, fv = struct.unpack_from('<HI', data, o + 0x2a)
             self.regions.append(dict(name=cstr(data[o:o + 32]), type=('trap', 'info', 'travel')[typ] if typ < 3 else typ,
+                                     launch=struct.unpack_from('<2H', data, o + 0x70),
+                                     bounds=struct.unpack_from('<4H', data, o + 0x22),
                                      poly=V[fv:fv + nv], dest_area=cstr(data[o + 0x38:o + 0x40]),
                                      dest_entrance=cstr(data[o + 0x40:o + 0x60]),
                                      flags=struct.unpack_from('<I', data, o + 0x60)[0],

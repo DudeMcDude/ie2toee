@@ -194,6 +194,44 @@ def _near_point(caster, pt):
     return caster
 
 
+def _remove_beam_origin(anchor):
+    if anchor:
+        anchor.destroy()
+    return 1
+
+
+def prism_beam(start, end, damage):
+    from utilities import location_from_axis
+    import ie_travel
+    def location(point):
+        u, v = point
+        return (location_from_axis(int(u), int(v)), (u-int(u)-0.5)*ie_travel.INCH_PER_TILE,
+                (v-int(v)-0.5)*ie_travel.INCH_PER_TILE)
+    anchor = game.obj_create(OBJECT_SPELL_GENERIC, *location(start))
+    if anchor:
+        try:
+            loc, ox, oy = location(end)
+            game.pfx_lightning_bolt(anchor, loc, ox, oy, 0.0)
+        finally:
+            game.timeevent_add(_remove_beam_origin, (anchor,), 1000, 1)
+    dx, dy = end[0]-start[0], end[1]-start[1]
+    length2 = dx*dx + dy*dy
+    midpoint = location(((start[0]+end[0])/2.0, (start[1]+end[1])/2.0))[0]
+    count, sides, bonus, dc = damage
+    dice = dice_new('%dd%d' % (count, sides))
+    dice.bonus = bonus
+    radius = int(ie_travel.INCH_PER_TILE * (length2**0.5/2.0 + 2) / 12) + 1
+    for target in game.obj_list_range(midpoint, radius, OLC_CRITTERS):
+        if target.is_dead_or_destroyed():
+            continue
+        u, v = ie_travel._pos(target)
+        fraction = max(0.0, min(1.0, ((u-start[0])*dx+(v-start[1])*dy)/length2)) if length2 else 0.0
+        if (u-start[0]-fraction*dx)**2 + (v-start[1]-fraction*dy)**2 <= 0.5**2:
+            log('prism beam hits %s (%dd%d, Reflex DC %d)' % (target, count, sides, dc))
+            target.reflex_save_and_damage(OBJ_HANDLE_NULL, dc, D20_Save_Reduction_Half, D20STD_F_NONE,
+                                          dice, D20DT_ELECTRICITY, D20DAP_UNSPECIFIED)
+
+
 def cast(caster, spell, target=None, mode='spell', point=None):
     """IE spell action -> Temple+ cast. mode: 'spell' (Spell/SpellNoDec: the caster must have it memorised),
     'force' (ForceSpell: no memorisation needed), 'really' (ReallyForceSpell), 'apply' (ApplySpell: the target

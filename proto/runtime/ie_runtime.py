@@ -135,11 +135,15 @@ DIALOG_RANGE = {}
 def set_placement(area, cx, cy, scale=1.0, calx=8428, caly=-4366):
     _placement[area.lower()] = (cx, cy, scale, calx, caly)
 
-def ie_to_tile(area, x, y):
+def _ie_to_tile_point(area, x, y):
     cx, cy, s, calx, caly = _placement.get(area.lower(), (0, 0, 1.0, 8428, -4366))
     X = cx + x * s; Y = cy + y * s
     a = (X - calx) / 20.0; b = (Y - caly) / 14.0
-    return int(round((b - a) / 2.0)), int(round((b + a) / 2.0))
+    return (b - a) / 2.0, (b + a) / 2.0
+
+def ie_to_tile(area, x, y):
+    u, v = _ie_to_tile_point(area, x, y)
+    return int(round(u)), int(round(v))
 
 def ctx_for(obj, other=None, ident=None, area=None):
     if ident is None:
@@ -630,9 +634,20 @@ class _Triggers(object):
         except Exception:
             pass
         return False
-    def Range(self, c, obj, rng=None, *unused):   # IWD2 adds a comparison arg; Range(rng) = the caller's target
+    def Range(self, c, obj, rng=None, comparison=0):
         if rng is None:
             return False
+        center = getattr(c, 'region_center', None)
+        if center and obj is not None:
+            import ie_travel
+            u, v = ie_travel._pos(obj)
+            cx, cy, scale, calx, caly = _placement[c.area.lower()]
+            x = ((v-u)*20 + calx-cx)/scale
+            y = ((u+v)*14 + caly-cy)/scale
+            distance = (int(x//16)-center[0]//16)**2 + (int(y//12)-center[1]//12)**2
+            limit = (rng+1)**2
+            return (distance <= limit, distance == limit, distance < limit, distance > limit,
+                    distance >= limit, distance != limit)[comparison] if comparison in range(6) else False
         try:
             return c.me.distance_to(obj) <= rng / 3.0     # IE search-map units ~ 1/3 ToEE ft (rough)
         except Exception:
@@ -1487,6 +1502,12 @@ class _Actions(object):
         try:
             import ie_spellrt
             ie_spellrt.LOG[0] = LOG_PATH
+            launch = getattr(c, 'region_launch', None)
+            if launch and pt is not None and mode == 'force':
+                beam = (ie_spellrt.entry(ie_spellrt.resref(spell)) or {}).get('prism_beam')
+                if beam:
+                    ie_spellrt.prism_beam(_ie_to_tile_point(c.area, *launch), _ie_to_tile_point(c.area, *pt), beam)
+                    return None  # the point spell has zero casting time
             point = ie_to_tile(c.area, pt[0], pt[1]) if pt is not None else None
             ie_spellrt.cast(c.me, spell, obj, mode, point)
         except Exception as e:
@@ -1751,11 +1772,14 @@ def run_script(c, blocks):
     """IE script round: blocks = [(cond_fn, [(weight, [action_fns])])]. Top-down; the first block whose condition
     holds runs one weighted-random response. If that response ends with Continue(), evaluation goes on."""
     for cond, responses in blocks:
+        click = c.events.get('Clicked') if c.region_name else None
         try:
             ok = cond(c)
         except Exception as e:
             log('IE_ERR condition in %s: %s' % (c.ident, e)); ok = False
         if not ok:
+            if click is not None:
+                c.events['Clicked'] = click
             continue
         resp = _pick(responses)
         if resp is None:
