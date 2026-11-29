@@ -1199,7 +1199,7 @@ class _Actions(object):
         txt = text(strref)
         log('FLOAT %s' % txt)
         if IN_GAME and (obj or c.me) is not None:
-            speech_bubble(obj or c.me, strref, txt)
+            ie_bark(obj or c.me, strref, txt)
     def Face(self, c, d):
         # IE orientation: 16 steps, 0 = south (screen down), clockwise: 4 = west, 8 = north, 12 = east
         if IN_GAME and c.me is not None:
@@ -1535,9 +1535,45 @@ def _cutscene_spell_fx(c, spell, pt):
 def _fx_hit(p, loc):
     game.particles(p, loc)
 
+def _obj_is(a, b):
+    """True if a and b are the same ToEE/offline object (identity, else matching .id)."""
+    if a is b:
+        return True
+    if a is None or b is None:
+        return False
+    aid, bid = getattr(a, 'id', None), getattr(b, 'id', None)
+    return aid is not None and aid == bid
+
+
+def _bark_blocked(obj):
+    """True when a bark should not be shown: this creature is in dialogue, or the modal dialogue UI is up.
+
+    float_line uses the dialogue system, so a bark during a conversation cuts the current VO and appends
+    to the dialogue history. Heartbeat scripts of the talking NPC are also paused in tick(); this is the
+    shared backstop for every FloatMessage / DisplayString* path, including area scripts and other NPCs.
+    """
+    for rec in _DIALOG.values():
+        if _obj_is(rec.get('npc'), obj):
+            return True
+    return _dialog_ui_state() is True
+
+
+def ie_bark(obj, strref, txt=None):
+    """Shared utility for converted IE barks (FloatMessage, DisplayStringHead, DisplayString,
+    DisplayStringNoNameDlg / DisplayStringNoName). Speaks them as dialogue-line speech bubbles,
+    except while a dialogue is open with that creature or the modal dialogue UI is up."""
+    if obj is None or _bark_blocked(obj):
+        return 0
+    if txt is None:
+        txt = text(strref)
+    speech_bubble(obj, strref, txt)
+    return 0
+
+
 def speech_bubble(o, strref, txt):
     """Floating text as a ToEE speech bubble (objhndl.float_line on the shared ie_barks dialog file: line id = strref;
-    the bubble stays up for the length of the line). Fallback: the short float_text_line."""
+    the bubble stays up for the length of the line). Fallback: the short float_text_line. Callers should use ie_bark
+    so the during-dialogue pause is applied; this only draws the bubble."""
     try:
         import ie_strings
         sid = getattr(ie_strings, 'BARKS_SID', 0)
