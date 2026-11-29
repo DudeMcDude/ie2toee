@@ -252,7 +252,7 @@ class Baker(object):
             o.set('model_scale', int(s['scale']))
         if s.get('mesh'):     # stand-in mesh (e.g. a barrel keg) instead of the proto's model
             o.set('base_mesh', int(s['mesh'])).set('base_anim', int(s['mesh']))
-        if s.get('portrait'):
+        if s.get('portrait') is not None:
             o.set('critter_portrait', int(s['portrait']))
         if s.get('name_id'):
             o.set('description', int(s['name_id'])); o.set('critter_description_unknown', int(s['name_id']))
