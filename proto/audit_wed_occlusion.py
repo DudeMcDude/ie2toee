@@ -358,6 +358,7 @@ def audit_game(game_dir, prefix='', out=None, write_clipping_meshes=False, overl
             name = prefix + res.upper()
             mapdir = os.path.join(out, 'maps', name)
             clipdir = os.path.join(out, 'art', 'clip', name)
+            os.makedirs(mapdir, exist_ok=True)
             pl = Placement(*wed.size_px)
             nclip, ntri = write_clipping(wed.walls, pl, wed.size_px[1], mapdir, clipdir, name)
             summary['written'] = dict(meshes=nclip, triangles=ntri, name=name)
