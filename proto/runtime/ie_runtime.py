@@ -848,6 +848,41 @@ def _hide_dialogue_speaker(npc, added_flags):
     except RuntimeError:
         pass  # the speaker's map unloaded
 
+# ident -> {'npc', 'seen_ui'}. Heartbeat scripts of a creature in dialogue are paused (tick),
+# the same way they already pause in a cutscene. Timers are not touched.
+_DIALOG = {}
+
+def _dialog_ui_state():
+    """True/False when Temple+'s gamedialog reports the modal dialogue UI; None if the module is absent."""
+    try:
+        import gamedialog
+        return bool(gamedialog.is_engaged())
+    except Exception:
+        return None
+
+def dlg_end(ident=None, *args, **kwargs):
+    """Dialogue-exit hook: heartbeat scripts may run again. Safe to call more than once. Returns 1 so it can
+    be used as a ToEE reply effect."""
+    if ident is None:
+        _DIALOG.clear()
+    else:
+        _DIALOG.pop(ident, None)
+    return 1
+
+def _pause_scripts_for_dialog(obj, ident):
+    rec = _DIALOG.get(ident)
+    if rec is None:
+        return False
+    ui = _dialog_ui_state()
+    if ui is True:
+        rec['seen_ui'] = True
+        return True
+    if ui is False and rec.get('seen_ui'):
+        dlg_end(ident)
+        return False
+    # UI not up yet (begin_dialog is queued 1ms) or unknown (offline tests): keep paused until dlg_end.
+    return True
+
 def dlg_start(npc, pc, ident, area, states, entry):
     """Called from the generated san_dialog. `states` = [(state_line, cond_fn)] in IE evaluation order (state
     trigger table order); the first whose condition holds is the entry line. NumTimesTalkedTo counts up after."""
@@ -890,6 +925,7 @@ def dlg_start(npc, pc, ident, area, states, entry):
         npc.object_flag_set(flags)
         npc.object_flag_unset(OF_OFF)
         game.timeevent_add(_hide_dialogue_speaker, (npc, added), 500, 1)
+    _DIALOG[ident] = {'npc': npc, 'seen_ui': False}
     pc.begin_dialog(npc, line)
     return SKIP_DEFAULT if IN_GAME else None
 
@@ -901,13 +937,15 @@ def dlg_cond(npc, pc, ident, area, fn):
         log('IE_ERR dialog condition %s: %s' % (ident, e))
         return False
 
-def dlg_do(npc, pc, ident, area, actions, journal=None):
+def dlg_do(npc, pc, ident, area, actions, journal=None, end=False):
     """Dialogue transition effect: run the IE actions (queued on the NPC, like the IE) and note journal text."""
     ident, area = who(npc, ident, area)
     c = Ctx(npc, pc, ident, area, dialogue=True)
     if journal is not None:
         journal_add(journal[0], journal[1]) if isinstance(journal, tuple) else log('JOURNAL %s' % journal)
     run_actions(c, actions)
+    if end:
+        dlg_end(ident)
     return 1
 
 # ------------------------------------------------------------------------------------------------ actions
@@ -1769,6 +1807,8 @@ def tick(obj, ident, area, scripts, force=False):
         return
     if _cutscene_on():
         return                         # IE: creature scripts pause in cutscene mode
+    if _pause_scripts_for_dialog(obj, ident):
+        return                         # IE-like: the talking creature's scripts pause; timers are left alone
     if not MODE['round'] and IN_GAME and _in_combat(obj):
         return                         # turn-based combat: the critter's script runs from san_start_combat only
     _last_tick[ident] = now
