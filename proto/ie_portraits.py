@@ -3,6 +3,8 @@
 Ids are 9900+ in steps of 10 (batches 2-5 run past 9999: 10000-10394, flips 10310+; batch 6 10400-10694, flips 10700-10974; batch 7 11000-11244, flip 11500-11504) (Co8 uses 9000-9754). Per id: +0 _b 130x150, +1 _m 42x37, +2 _s 53x47, +3 _s_grey, +4 _m_grey,
 the vanilla NPC layout (vanilla leaves +0 empty for NPCs; we put the big portrait there like the PC entries do).
 Sources: art/portraits/<key>/ie_<key>_{big,m,s}.png (see /workspace/portrait-commission specs).
+The keg portrait (id 14010) is not committed: it is generated at convert/build time from the
+user's IWD2 keg BAM (standing frame) or, if that is missing, the ToEE barrel texture (mesh 11013).
 """
 import os, re, sys
 from PIL import Image
@@ -436,6 +438,10 @@ FACE = {
 }
 TOP_PAD, CHIN_PAD = 0.06, 0.14   # fraction of head height above the top / below the chin
 SIZES = {'b': (130, 150), 'm': (42, 37), 's': (53, 47)}
+# Family portrait for IWD2 kegs (including Killer Mimic, Super Keg, Keg of Blasting, Smug-Looking Barrel).
+# Generated at build time; not in ART_IDS so no committed IE/ToEE art lives in the repo.
+KEG_ID, KEG_NAME = 14010, 'Keg'
+KEG_BAMS = ('keg02', 'keg01', 'keg03')   # standing cycle-0 frame; same prop, slightly different rips
 
 
 def face_crop(master, box, size):
@@ -467,8 +473,12 @@ def files_for(key):
             base + 4: 'NPC_%d_m_%s_grey.tga' % (base + 4, name)}
 
 
-def build(out_dir, vanilla_mes=None):
-    """Write the TGAs and a portraits.mes (vanilla entries + ours) into out_dir (= data/art/interface/portraits)."""
+def build(out_dir, vanilla_mes=None, ie=None, toee=None):
+    """Write the TGAs and a portraits.mes (vanilla entries + ours) into out_dir (= data/art/interface/portraits).
+
+    ie / toee (install paths or already-opened helpers) are optional: when present, derived portraits
+    such as the keg (KEG_ID) are generated from the user's own game files.
+    """
     os.makedirs(out_dir, exist_ok=True)
     mes = dict(vanilla_mes or {})
     for key, (base, name) in ART_IDS.items():
@@ -494,8 +504,141 @@ def build(out_dir, vanilla_mes=None):
                     raise SystemExit('portrait id clash %d: %s vs %s' % (fb + j, mes[fb + j], f))
                 imgs[base + j].transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(out_dir, f))
                 mes[fb + j] = f
+    build_derived_portraits(out_dir, mes, ie=ie, toee=toee)
     with open(os.path.join(out_dir, 'portraits.mes'), 'w', encoding='latin-1') as f:
         f.write(''.join('{%d} {%s}\n' % kv for kv in sorted(mes.items())))
+    return mes
+
+
+
+def _chroma_green(im):
+    """Treat IE chroma-key green (and near-green fringes) as transparent."""
+    im = im.convert('RGBA')
+    px = list(im.getdata())
+    out = []
+    for r, g, b, a in px:
+        if g >= 200 and r <= 40 and b <= 40:
+            out.append((r, g, b, 0))
+        elif g >= 180 and r <= 60 and b <= 60 and g > r + 80 and g > b + 80:
+            out.append((r, g, b, 0))
+        else:
+            out.append((r, g, b, a))
+    im.putdata(out)
+    return im
+
+
+def _fit_sprite(sprite, size, background=None):
+    """Center a sprite on a ToEE portrait canvas (SIZES), keeping aspect; prefer integer nearest-neighbour scale."""
+    canvas = Image.new('RGBA', size, (18, 12, 8, 255))
+    if background is not None:
+        bg = background.convert('RGBA')
+        scale = max(size[0] / float(bg.width), size[1] / float(bg.height))
+        bw, bh = max(size[0], int(round(bg.width * scale))), max(size[1], int(round(bg.height * scale)))
+        bg = bg.resize((bw, bh), Image.LANCZOS)
+        # darken the backdrop so the sprite reads as the subject
+        bg = bg.point(lambda v: int(v * 0.45))
+        x, y = (bw - size[0]) // 2, (bh - size[1]) // 2
+        canvas.paste(bg.crop((x, y, x + size[0], y + size[1])), (0, 0))
+    sw, sh = sprite.size
+    if sw < 1 or sh < 1:
+        return canvas
+    target_h = int(size[1] * 0.90)
+    target_w = int(size[0] * 0.86)
+    scale = min(target_w / float(sw), target_h / float(sh))
+    iscale = max(1, int(round(scale)))
+    if abs(iscale - scale) <= 0.2:
+        nw, nh, filt = sw * iscale, sh * iscale, Image.NEAREST
+    else:
+        nw, nh, filt = max(1, int(round(sw * scale))), max(1, int(round(sh * scale))), Image.LANCZOS
+    spr = sprite.resize((nw, nh), filt)
+    x = (size[0] - nw) // 2
+    y = size[1] - nh - max(3, size[1] // 16)
+    canvas.paste(spr, (x, y), spr)
+    return canvas
+
+
+def _keg_sprite_from_ie(ie):
+    """Standing keg (cycle 0, frame 0) from the user's IWD2 keg01/02/03 BAMs, or None."""
+    if ie is None:
+        return None
+    try:
+        import iefs, iegui
+        game = ie if hasattr(ie, 'read') else iefs.IEGame(ie)
+        for ref in KEG_BAMS:
+            if not game.find(ref, 'bam'):
+                continue
+            bam = iegui.Bam(game.read(ref, 'bam'))
+            fr = bam.frame(0, 0)
+            if fr is None and bam.frames:
+                fr = bam.frames[0]
+            if fr is None:
+                continue
+            im = _chroma_green(Image.fromarray(fr, 'RGBA'))
+            if im.split()[-1].getbbox():
+                return im
+    except Exception:
+        return None
+    return None
+
+
+def _barrel_texture_from_toee(toee):
+    """The ToEE barrel mesh 11013 albedo (art/meshes/scenery/containers/barrel.tga), or None."""
+    if toee is None:
+        return None
+    try:
+        import toeedata, struct, io
+        td = toee if hasattr(toee, 'read') else toeedata.ToEEData(toee)
+        raw = td.read('art/meshes/scenery/containers/barrel.tga')
+        # prefer PIL; fall back to a minimal 32-bit TGA reader
+        try:
+            im = Image.open(io.BytesIO(raw)).convert('RGBA')
+            if im.size[0] >= 16:
+                return im
+        except Exception:
+            pass
+        w, h = struct.unpack_from('<HH', raw, 12)
+        bpp, desc = raw[16], raw[17]
+        if bpp != 32:
+            return None
+        pixels = raw[18:18 + w * h * 4]
+        im = Image.frombytes('RGBA', (w, h), pixels)
+        b, g, r, a = im.split()
+        im = Image.merge('RGBA', (r, g, b, a))
+        if desc & 0x20 == 0:
+            im = im.transpose(Image.FLIP_TOP_BOTTOM)
+        return im
+    except Exception:
+        return None
+
+
+def keg_portrait_images(ie=None, toee=None):
+    """{size-key ->  RGBA image at SIZES[k]} for the keg family portrait, or None if no source is available."""
+    sprite = _keg_sprite_from_ie(ie)
+    texture = _barrel_texture_from_toee(toee)
+    src, bg = (sprite, texture) if sprite is not None else (texture, None)
+    if src is None:
+        return None
+    return {k: _fit_sprite(src, sz, background=bg) for k, sz in SIZES.items()}
+
+
+def _write_portrait_set(out_dir, mes, base, name, ims):
+    fn = {base: 'NPC_%d_b_%s.tga' % (base, name), base + 1: 'NPC_%d_m_%s.tga' % (base + 1, name),
+          base + 2: 'NPC_%d_s_%s.tga' % (base + 2, name), base + 3: 'NPC_%d_s_%s_grey.tga' % (base + 3, name),
+          base + 4: 'NPC_%d_m_%s_grey.tga' % (base + 4, name)}
+    imgs = {base: ims['b'], base + 1: ims['m'], base + 2: ims['s'], base + 3: grey(ims['s']), base + 4: grey(ims['m'])}
+    for i, f in fn.items():
+        if i in mes and mes[i] and mes[i] != f:
+            raise SystemExit('portrait id clash %d: %s vs %s' % (i, mes[i], f))
+        imgs[i].save(os.path.join(out_dir, f))
+        mes[i] = f
+    return mes
+
+
+def build_derived_portraits(out_dir, mes, ie=None, toee=None):
+    """Generate portraits that are derived from the user's game files (never committed)."""
+    ims = keg_portrait_images(ie=ie, toee=toee)
+    if ims:
+        _write_portrait_set(out_dir, mes, KEG_ID, KEG_NAME, ims)
     return mes
 
 
@@ -509,4 +652,6 @@ if __name__ == '__main__':   # ie_portraits.py <out>/data/art/interface/portrait
         for k in sys.argv[2:] or sorted(FACE):
             recrop(k)
         sys.exit()
-    build(sys.argv[1], vanilla(sys.argv[2]) if len(sys.argv) > 2 else None)
+    build(sys.argv[1], vanilla(sys.argv[2]) if len(sys.argv) > 2 else None,
+          toee=sys.argv[2] if len(sys.argv) > 2 else None,
+          ie=sys.argv[3] if len(sys.argv) > 3 else None)

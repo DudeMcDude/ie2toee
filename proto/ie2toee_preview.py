@@ -396,7 +396,7 @@ def convert(a, stage):
     copytree(os.path.join(w, 'items', 'modules', 'ToEE', 'mes', 'description'), os.path.join(C, 'mes', 'description'))
     copytree(os.path.join(w, 'items', 'data'), os.path.join(inst, 'data'))
     import ie_portraits   # commissioned NPC portraits (+ vanilla portraits.mes entries)
-    ie_portraits.build(os.path.join(inst, 'data', 'art', 'interface', 'portraits'), ie_portraits.vanilla(toee))
+    ie_portraits.build(os.path.join(inst, 'data', 'art', 'interface', 'portraits'), ie_portraits.vanilla(toee), ie=ie, toee=toee)
     import ie_ui_art   # cutscene letterbox textures (generated)
     ie_ui_art.write_ui_art(M)
     scr = os.path.join(C, 'scr')

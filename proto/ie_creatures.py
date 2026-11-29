@@ -642,7 +642,13 @@ class Converter(object):
         mid = self.toee.col(pid, 34).strip() if pid else ''
         mesh = str(self.toee.meshes.get(int(mid), '')) if mid.isdigit() else ''
         scenery = (fam and fam.get('id') in ('keg', 'bridge_support')) or bool(spec.get('mesh'))
-        if scenery:
+        if fam and fam.get('id') == 'keg':
+            try:
+                from ie_portraits import KEG_ID
+            except Exception:
+                KEG_ID = 14010
+            spec['portrait'] = KEG_ID
+        elif scenery:
             spec['portrait'] = 0
         # monsters on a bare PC body (orc = half-orc PC mesh, barbarians, animated plate, ...): IE draws their armour as
         # part of the animation, the CRE carries none, and ToEE renders the body unclothed -> the family's default gear
