@@ -26,6 +26,25 @@ _area = None
 _door_users = {}
 _scripts = {}
 _gen = 0             # bumped per start(): polls of an earlier load stop
+_sequence_art = {}
+
+def show_sequence(area, name, seq):
+    if not _area or _area.replace('I2AR', 'AR') != (area or '').upper().replace('I2AR', 'AR'):
+        return False
+    obj = _sequence_art.get(name.lower())
+    if obj is None or not isinstance(seq, int) or not 0 <= seq < len(obj[1]):
+        return False
+    overlay, poses = obj
+    game.ground_overlay_set(overlay, *poses[seq])
+    return True
+
+def _restore_sequence_art(area, mod):
+    import ie_runtime as rt
+    _sequence_art.clear()
+    scope = area.replace('I2AR', 'AR')
+    for i, (name, (variable, poses)) in enumerate(sorted(getattr(mod, 'SEQUENCE_ART', {}).items())):
+        _sequence_art[name] = (OVERLAY_BASE + len(mod.DOORS) + i, poses)
+        show_sequence(area, name, rt.get_var(None, variable, scope))
 
 def _is_open(p):
     try:
@@ -107,6 +126,7 @@ def setup(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     game.ground_overlay_remove(-1)
     _doors = []
     _area = area
+    _restore_sequence_art(area, mod)
     for idx in range(len(mod.DOORS)):
         d = mod.DOORS[idx]
         x, y, ox, oy = d['loc']
@@ -145,6 +165,7 @@ def start(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     game.ground_overlay_remove(-1)
     _doors = []
     _area = area
+    _restore_sequence_art(area, mod)
     _gen = _gen + 1
     made = 0
     for idx in range(len(mod.DOORS)):

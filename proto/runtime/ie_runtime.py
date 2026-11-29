@@ -1427,6 +1427,12 @@ class _Actions(object):
                 log_once('vvc', 'IE_ERR SpellHitEffectSprite: %s' % e)
     def PlaySequence(self, c, obj, seq):
         play_sequence(obj, seq, c)
+    def PlayNamedSequence(self, c, name, seq):
+        if IN_GAME:
+            import ie_doors
+            if ie_doors.show_sequence(c.area, name, seq):
+                return
+        self.PlaySequence(c, N(c, name), seq)
     def FadeToColor(self, c, pt, n=0):
         secs = max(1, (pt[0] if isinstance(pt, tuple) else 0) // 15)
         if IN_GAME:
@@ -1502,7 +1508,8 @@ class _Actions(object):
     # one IE round (6 s); Temple+ runs it as a normal cast action of the caster.
     def _cast(self, c, obj, spell, mode, pt=None):
         if not IN_GAME:
-            log('SPELL %s %s -> %r' % (mode, spell, obj)); return 6
+            log('SPELL %s %s -> %r' % (mode, spell, obj))
+            return None if mode == 'apply' else 6
         r = _round_for(c)
         if MODE.get('probe') and (mode != 'apply' or obj is None or obj == c.me):
             MODE['fail'].append('%s %s' % (mode, spell)); return None
@@ -1535,7 +1542,9 @@ class _Actions(object):
             ie_spellrt.cast(c.me, spell, obj, mode, point)
         except Exception as e:
             log('IE_ERR spell %s %s: %s' % (mode, spell, e))
-        return 6
+        # IE ApplySpell applies an effect immediately. In AR4102 the first
+        # visit flag follows thirteen applications in the same response.
+        return None if mode == 'apply' else 6
     def Spell(self, c, obj, spell): return self._cast(c, obj, spell, 'spell')
     def SpellNoDec(self, c, obj, spell): return self._cast(c, obj, spell, 'spell')
     def ForceSpell(self, c, obj, spell): return self._cast(c, obj, spell, 'force')

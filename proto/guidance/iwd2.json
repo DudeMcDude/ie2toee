@@ -219,6 +219,9 @@
     "AR4001": {
       "limit_scroll_to_art": true
     },
+    "AR4102": {
+      "sequence_art": {"Prism": "PrismSequence"}
+    },
     "AR1107": {
       "map": 5048,
       "ground": 967

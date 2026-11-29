@@ -129,6 +129,12 @@ rt.skill_use_magic_device = 18
 pc.skill_level_get = lambda skill: 7 if skill == rt.skill_use_magic_device else 0
 check('numeric and named IWD2 Use Magic Device both select the native skill',
       T.CheckSkillGT(console, pc, 6, 14) and T.CheckSkillGT(console, pc, 6, 'Use_Magic_Device'))
+rt.IN_GAME = False
+rt.run_actions(console, [lambda c: A.ApplySpell(c, pc, 2084),
+                         lambda c: A.SetGlobal(c, '4102Visited', 'MYAREA', 1)])
+check('immediate ApplySpell allows the room to set its first-visit flag in the same response',
+      rt.get_var(console, '4102Visited', 'MYAREA') == 1)
+rt.IN_GAME = True
 
 # A beetle disposal trigger in AR4000 uses Entered([beetle]) followed by
 # ActionOverride(LastTrigger,DestroySelf). A PC crossing it must survive.

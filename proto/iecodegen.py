@@ -201,6 +201,10 @@ class Gen(object):
             for x in S.walk_calls([call.args[1]]):
                 self._note_var(x, 'A')
             return 'A.ActionOverride(c, %s, lambda c: %s)' % (self.arg(call.args[0]), self.action(call.args[1]))
+        if name.lower() == 'playsequence' and len(call.args) == 2:
+            obj, seq = call.args
+            if isinstance(obj, S.Obj) and obj.name and not obj.chain and not obj.filt:
+                return 'A.PlayNamedSequence(c, %s, %s)' % (pystr(obj.name), self._args(call, sig)[1])
         if name.lower() == 'triggeractivation' and len(call.args) == 2:
             region = call.args[0]
             if isinstance(region, S.Obj) and not region.name and not region.filt and [x.lower() for x in region.chain] == ['myself']:
