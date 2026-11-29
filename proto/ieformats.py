@@ -59,6 +59,33 @@ def decode_pvrz(data):
     return np.asarray(img.convert('RGBA'))
 
 
+# WED polygon flags (DLTCEP / Near Infinity / infinitier). IESDP still lists bit 1 as
+# "Hovering" and bits 2–3 as "Cover animations"; that bit-1 claim is wrong. IWD and IWD2
+# hovering walls use bit 2, with the first two vertices as a baseline excluded from the
+# outline (Avenger / DLTCEP). Bit 1 is SemiTransparent and must not strip vertices.
+WED_SHADE = 0x01
+WED_SEMI_TRANSPARENT = 0x02
+WED_HOVERING = 0x04
+WED_COVER_ANIMATIONS = 0x08
+WED_DOOR = 0x80
+
+
+def wed_outline(pts, flags):
+    """Return (baseline, outline) for one WED wall or door polygon.
+
+    HoveringWall (bit 2): the first two points are an explicit baseline and are not
+    part of the outline (typically a cap or overhang). ShadeWall (bit 0), when not
+    hovering: the first edge is the baseline and stays in the outline.
+    """
+    pts = list(pts)
+    base = None
+    if flags & WED_HOVERING and len(pts) >= 2:
+        base, pts = (pts[0], pts[1]), pts[2:]
+    elif flags & WED_SHADE and len(pts) >= 2:
+        base = (pts[0], pts[1])
+    return base, pts
+
+
 # ----------------------------------------------------------------------------- WED
 class Wed:
     def __init__(self, data):
@@ -91,13 +118,7 @@ class Wed:
     def _poly(self, off):
         first, cnt, flags, height, x0, x1, y0, y1 = struct.unpack_from('<IIBbHHHH', self._data, off)
         pts = [struct.unpack_from('<hh', self._data, self._voff + (first + k) * 4) for k in range(cnt)]
-        # gemRB WEDImporter semantics: flag bit1 ("hovering") => first two points are an explicit
-        # baseline, excluded from the outline; flag bit0 => baseline is the first edge.
-        base = None
-        if flags & 2 and len(pts) >= 2:
-            base, pts = (pts[0], pts[1]), pts[2:]
-        elif flags & 1 and len(pts) >= 2:
-            base = (pts[0], pts[1])
+        base, pts = wed_outline(pts, flags)
         return dict(flags=flags, height=height, bbox=(x0, y0, x1, y1), points=pts, baseline=base)
 
     @property
