@@ -154,6 +154,23 @@ check('arrival: nearer one wins', ie2toee.arrival_tile(kind, bbox, 104.5, 204.5)
 # A scripted fallback must respect the same gate as the clickable world map exit.
 from unittest.mock import Mock, patch
 runtime = types.ModuleType('ie_runtime')
+relay = dict(name='Receiver', poly=[], module='test_relay', active_at_start=0)
+trigger_state = [0]
+relay_script = types.SimpleNamespace(BLOCKS=[])
+runtime.Ctx = lambda me, who, ident, area, events: types.SimpleNamespace(ident=ident, events=events)
+runtime.get_var = lambda *args: trigger_state[0]
+runtime._queues = {}
+runtime.run_script = Mock()
+with patch.dict(sys.modules, ie_runtime=runtime, test_relay=relay_script):
+    T._triggers('I2AR4102', [relay], game.party, [(100, 100)] * len(game.party))
+    check('dormant polygonless region stays idle', not runtime.run_script.called)
+    trigger_state[0] = 1
+    T._triggers('I2AR4102', [relay], game.party, [(100, 100)] * len(game.party))
+    ctx = runtime.run_script.call_args.args[0]
+    check('enabled receiver evaluates without an entry event', ctx.events == {} and ctx.region_name == 'Receiver')
+    runtime._queues[ctx.ident] = True
+    T._triggers('I2AR4102', [relay], game.party, [(100, 100)] * len(game.party))
+    check('an unfinished receiver response is not dispatched twice', runtime.run_script.call_count == 1)
 locked = dict(data.AREAS['AR1000']['regions'][0], requires_global='AR2000_Revealed', world_jump=1800)
 with patch.dict(sys.modules, ie_runtime=runtime):
     runtime.get_var = lambda *args: 0

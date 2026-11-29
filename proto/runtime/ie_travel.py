@@ -279,8 +279,7 @@ _inside = {}   # (area, region name) -> party member inside last poll
 
 
 def _triggers(area, trigs, party, pts):
-    """ARE trigger regions: when a party member steps in, run the region's script once with Entered = that member
-    (IE fires Entered on entry; the scripts gate themselves on globals, e.g. CARATRG1/2 for Caravan_Quest)"""
+    """Evaluate entry events, occupancy tests and enabled polygonless script regions."""
     for r in trigs:
         k = (area, r['name'])
         if 'active_at_start' in r and not _region_enabled(area, r):
@@ -293,7 +292,10 @@ def _triggers(area, trigs, party, pts):
                 break
         was = _inside.get(k)
         _inside[k] = who
-        if who is None:
+        # Some ARE regions (including the Ice Temple mirrors) have no vertices.
+        # Scripts activate them remotely. They have no Entered event to deliver.
+        remote = not r['poly']
+        if who is None and not remote:
             continue
         try:
             import ie_runtime as rt
@@ -303,11 +305,12 @@ def _triggers(area, trigs, party, pts):
                 continue
             source_area = area[2:] if area.startswith('I2') else area
             ident = 'area_' + source_area.upper()
-            if occupancy:
+            if occupancy or remote:
                 ident += '_' + r['name'].lower()
                 if ident in rt._queues:
                     continue
-            ctx = rt.Ctx(None, who, ident, source_area.upper(), {'Entered': who} if was is None else {})
+            entered = who is not None and was is None
+            ctx = rt.Ctx(None, who, ident, source_area.upper(), {'Entered': who} if entered else {})
             ctx.region_name = r['name']
             if occupancy:
                 ctx.region_occupants = [p for p, (px, py) in zip(party, pts) if near_region(px, py, r['poly'], 0)]
@@ -317,9 +320,9 @@ def _triggers(area, trigs, party, pts):
             if r.get('one_shot') and rt.get_var(ctx, used, 'MYAREA'):
                 continue
             matched = rt.run_script(ctx, mod.BLOCKS)
-            if r.get('one_shot') and (not occupancy or matched):
+            if r.get('one_shot') and (matched or (entered and not occupancy)):
                 rt.set_var(ctx, used, 'MYAREA', 1)
-            if was is None:
+            if entered:
                 _log('%s: %s entered (%s)' % (area, r['name'], r['module']))
         except Exception as e:
             _log('trigger %s %s failed: %s' % (area, r['name'], e))
