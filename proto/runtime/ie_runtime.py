@@ -815,6 +815,9 @@ class _Actions(object):
 
     def Continue(self, c): return CONTINUE
     def NoAction(self, c): return None
+    def Kill(self, c, target):
+        if IN_GAME and target and target.type in (obj_t_npc, obj_t_pc) and not _dead(target):
+            target.critter_kill_by_effect()
     def MultiPlayerSync(self, c): return None
     def SetGlobal(self, c, name, scope, v): set_var(c, name, scope, v)
     def IncrementGlobal(self, c, name, scope, v): set_var(c, name, scope, get_var(c, name, scope) + v)
