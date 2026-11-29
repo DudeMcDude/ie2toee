@@ -59,8 +59,9 @@ Every item is something that bit us during the IWD/IWD2 conversions.
 - [ ] Info regions written and hover/click works (`ingame_inforegion_probe.py`).
 
 ## 8. Clipping
-- [ ] WED wall polygons -> `maps/<AREA>/clipping.cgf/.cif` + `art/clip/<AREA>/*.dag`.
-- [ ] In game `debug.clipping(1)` (clip-debug build): mesh covers buildings to the roof line; PC behind a building is hidden. Note gaps in IWD's own polygons.
+- [ ] WED wall polygons -> `maps/<AREA>/clipping.cgf/.cif` + `art/clip/<AREA>/*.dag`. HoveringWall is flag bit 2 (not bit 1); see [design.md](design.md#occlusion--wed-wall-polygon-flags).
+- [ ] `python3 proto/audit_wed_occlusion.py --game <IE install> --out <dir>` (or the convert-log warnings from `warn_converted_walls`): no 0-triangle / partial outlines you did not already expect; hovering caps do not cover walkable floor.
+- [ ] In game Dungeon Master → Depth Art, or `debug.clipping(1)` / `debug.occlusion(0)`: mesh covers buildings to the roof line; PC behind a building is hidden; no floor-covering curtains. Note gaps in IWD's own polygons.
 
 ## 9. Testing tips
 - [ ] Stop fights with `import __main__; __main__.cheats.kos = 0` (not by deleting creatures); `kuf()` kills unfriendlies.
