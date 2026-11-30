@@ -114,6 +114,7 @@ def check_model(game, rt):
 def check_door_keys(game):
     import ie_doors
     import ie_itemrt
+    import ie_runtime as rt
     from unittest.mock import Mock
     user, companion, stranger = [game.spawn(name) for name in ('user', 'companion', 'stranger')]
     game.party.extend((user, companion))
@@ -132,6 +133,13 @@ def check_door_keys(game):
         portal.portal_flag_unset.assert_not_called()
         ie_doors.use_key(portal, user)
         portal.portal_flag_unset.assert_called_once_with(1)
+        with patch.multiple(rt, obj_t_portal=0, OPF_OPEN=2, create=True):
+            assert rt.T.OpenState(None, 'Outer Gate', 'FALSE')
+            assert not rt.T.OpenState(None, 'Outer Gate', 'TRUE')
+            portal.portal_flags_get.return_value = 2
+            assert rt.T.OpenState(None, portal, 1)
+            assert rt.T.OpenState(None, 'Outer Gate', 'TRUE')
+            assert not rt.T.OpenState(None, 'Unknown Gate', 'FALSE')
     print('PASS converted door accepts the matching party key and rejects another key with the same prototype')
 
 
@@ -181,7 +189,7 @@ def check_inventory(game, rt):
         pc.item_get(first)
         assert pc.inventory == [first]
         rt.A.TakePartyItem(ctx, 'letter')
-        assert first.destroyed and first.holder is None and not rt.T.PartyHasItem(ctx, 'letter')
+        assert not first.destroyed and first.holder is giver and not rt.T.PartyHasItem(ctx, 'letter')
         assert rt.T.HasItem(ctx, 'scroll', giver) and ie_itemrt.find(giver, 'letter') is not first
         assert ie_itemrt.give('unmapped_fixture_item', pc) is None and not pc.inventory
         entries = {'bolts': {'p': 9, 'type': 'ammo'}}

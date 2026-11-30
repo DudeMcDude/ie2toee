@@ -673,8 +673,14 @@ class _Triggers(object):
     def PartyGoldGT(self, c, n): return _party_gold() > n
     def PartyGoldLT(self, c, n): return _party_gold() < n
     def OpenState(self, c, obj, state):
+        obj = N(c, obj)
         if not IN_GAME or not obj:
             return False
+        if isinstance(state, str):
+            flags = {'TRUE': True, 'FALSE': False, '1': True, '0': False}
+            state = flags.get(state.upper())
+            if state is None:
+                return False
         if obj.type == obj_t_portal:
             return bool(obj.portal_flags_get() & OPF_OPEN) == bool(state)
         if obj.type == obj_t_container:
@@ -1194,7 +1200,12 @@ class _Actions(object):
             for pc in _party():
                 it = item_find(pc, res)
                 if it:
-                    it.destroy(); return
+                    if c.me and c.me.type in (obj_t_pc, obj_t_npc, obj_t_container):
+                        if c.me != pc:
+                            ie_itemrt.transfer(c.me, it)
+                    else:
+                        it.destroy()
+                    return
     def TakePartyItemNum(self, c, res, count):
         if not IN_GAME or c.me is None:
             return

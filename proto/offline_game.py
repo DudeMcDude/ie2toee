@@ -73,6 +73,10 @@ class InventoryHolder:
 
 
 class ItemRuntime(types.ModuleType):
+    @staticmethod
+    def transfer(holder, item):
+        return holder.item_get(item)
+
     def __init__(self):
         super().__init__('ie_itemrt')
         try:
@@ -449,7 +453,7 @@ def install():
     for cls in 'barbarian bard cleric druid fighter monk paladin ranger rogue sorcerer wizard'.split():
         setattr(toee, 'stat_level_' + cls, 'level_' + cls)
     toee.obj_t_ammo, toee.obj_t_money = 'ammo', 'money'
-    toee.obj_t_npc = 'npc'
+    toee.obj_t_pc, toee.obj_t_npc = 'pc', 'npc'
     toee.obj_f_critter_inventory_list_idx, toee.obj_f_item_parent = 'critter_inventory', 'item_parent'
     toee.OF_OFF, toee.OF_DONTDRAW = 2, 0x100
     toee.obj_f_ammo_quantity, toee.obj_f_money_quantity = 'ammo_quantity', 'money_quantity'
