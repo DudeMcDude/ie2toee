@@ -1492,6 +1492,10 @@ class _Actions(object):
                 log('DOOR open %s' % door)
             except Exception as e:
                 log('IE_ERR OpenDoor: %s' % e)
+    def CloseDoor(self, c, door):
+        door = N(c, door)
+        if IN_GAME and door and door.type == obj_t_portal and door.portal_flags_get() & OPF_OPEN:
+            door.portal_toggle_open()
     def Unlock(self, c, door):
         if IN_GAME and door is not None:
             try:

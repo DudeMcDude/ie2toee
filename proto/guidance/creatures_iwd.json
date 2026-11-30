@@ -1372,6 +1372,7 @@
   "41golemc": {"id": "ice_golem", "label": "Ice or crystal golem", "proto": 14244, "status": "stand-in"},
   "41goleic": {"id": "ice_golem", "label": "Ice or crystal golem", "proto": 14244, "status": "stand-in"},
   "41ondabo": {"id": "djinni", "label": "Djinni", "proto": 14292, "status": "stand-in"},
+  "41altar": {"id": "altar_voice", "label": "Caged Fury at the painted altar", "proto": 14292, "track": "monster", "status": "scripted"},
   "41xhaan": {"id": "white_abishai", "label": "White abishai", "proto": 14286, "status": "stand-in", "scale": 80},
   "41abishw": {"id": "white_abishai", "label": "White abishai", "proto": 14286, "status": "stand-in", "scale": 80},
   "21supprt": {"id":"bridge_support","label":"Dam support beam","proto":14000,"mesh":10122,"track":"monster","status":"stand-in"},

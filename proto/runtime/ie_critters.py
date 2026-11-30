@@ -57,7 +57,9 @@ def _set(o, field, v, idx=None):
         _log('  set %s failed: %s' % (field, e))
 
 def passive_prop(o, s):
-    if s.get('family') in ('keg', 'bridge_support'):
+    if s.get('family') == 'altar_voice':
+        o.object_flag_set(OF_DONTDRAW | OF_CLICK_THROUGH | OF_NO_BLOCK | OF_INVULNERABLE)
+    if s.get('family') in ('keg', 'bridge_support', 'altar_voice'):
         o.npc_flag_unset(ONF_KOS)
         o.npc_flag_set(ONF_NO_ATTACK)
         o.critter_flag_set(OCF_NO_FLEE)

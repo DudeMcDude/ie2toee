@@ -206,6 +206,8 @@ class Baker(object):
         o = T.GameObject(14, int(s['proto']), self.gid('npc', i, s.get('resref', '')))
         o.set('location', T.location(u, v)).set('offset_x', 0.0).set('offset_y', 0.0)
         flags = CRITTER_OF | self.proto_flags(s['proto'], 20, OF, 'OF_')
+        if s.get('family') == 'altar_voice':
+            flags |= OF['DONTDRAW'] | OF['CLICK_THROUGH'] | OF['NO_BLOCK'] | OF['INVULNERABLE']
         if s.get('invulnerable'):
             flags |= OF['INVULNERABLE']
         if s.get('hidden') or (s.get('actor') or '').lower() in getattr(self, 'hidden', ()):
@@ -221,7 +223,7 @@ class Baker(object):
             npc_flags |= ONF['KOS']
         else:
             npc_flags &= ~ONF['KOS']
-        if s.get('family') in ('keg', 'bridge_support'):
+        if s.get('family') in ('keg', 'bridge_support', 'altar_voice'):
             npc_flags = (npc_flags & ~ONF['KOS']) | ONF['NO_ATTACK']
         if patrol:
             pts = [ie_to_tile(self.placement, x, y) for x, y in patrol]
@@ -315,7 +317,7 @@ class Baker(object):
                 runtime_spec['redeem_weapon'] = (primary['weapon_token'], primary['res'])
         if self.bridge_company(s):
             runtime_spec['company_faction'] = SHAENGARNE_COMPANY
-        if s.get('family') in ('keg', 'bridge_support'):
+        if s.get('family') in ('keg', 'bridge_support', 'altar_voice'):
             self.runtime[T.guid_name(o.id)]['spec']['family'] = s['family']
         if s.get('hidden') and s.get('hostility') == 'hostile':
             self.runtime[T.guid_name(o.id)]['spec']['starts_hidden_hostile'] = True
@@ -494,7 +496,7 @@ class Baker(object):
             # Classic hobgoblins and neo-orog chieftains were omitted from the original IWD2 bake.
             # Give them their own GUID namespace so adding one cannot renumber
             # a saved creature, its inventory, or its shop later in this area.
-            if s.get('recovered_model') or (self.flavour == 'IWD2' and (s.get('family') == 'hobgoblin' or s.get('anim') == 'e888')):
+            if s.get('recovered_model') or (self.flavour == 'IWD2' and (s.get('family') in ('hobgoblin', 'altar_voice') or s.get('anim') == 'e888')):
                 actor_key = 'actor-%d' % s['name_id']
             else:
                 actor_key = legacy_index

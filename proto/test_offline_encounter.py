@@ -140,6 +140,11 @@ def check_door_keys(game):
             assert rt.T.OpenState(None, portal, 1)
             assert rt.T.OpenState(None, 'Outer Gate', 'TRUE')
             assert not rt.T.OpenState(None, 'Unknown Gate', 'FALSE')
+            rt.A.CloseDoor(None, 'Outer Gate')
+            portal.portal_toggle_open.assert_called_once_with()
+            portal.portal_flags_get.return_value = 1
+            rt.A.CloseDoor(None, portal)
+            portal.portal_toggle_open.assert_called_once_with()
     print('PASS converted door accepts the matching party key and rejects another key with the same prototype')
 
 
