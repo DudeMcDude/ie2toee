@@ -207,13 +207,18 @@ def prism_beam(start, end, damage):
         u, v = point
         return (location_from_axis(int(u), int(v)), (u-int(u)-0.5)*ie_travel.INCH_PER_TILE,
                 (v-int(v)-0.5)*ie_travel.INCH_PER_TILE)
-    anchor = game.obj_create(OBJECT_SPELL_GENERIC, *location(start))
-    if anchor:
-        try:
-            loc, ox, oy = location(end)
-            game.pfx_lightning_bolt(anchor, loc, ox, oy, 0.0)
-        finally:
-            game.timeevent_add(_remove_beam_origin, (anchor,), 1000, 1)
+    source, destination = location(start), location(end)
+    segment = getattr(game, 'pfx_lightning_segment', None)
+    if segment:
+        segment(*(source + destination + (22.0,)))
+    else:  # Installed Temple+ versions with only the caster-based spell effect.
+        anchor = game.obj_create(OBJECT_SPELL_GENERIC, *source)
+        if anchor:
+            try:
+                anchor.move(*source)
+                game.pfx_lightning_bolt(anchor, *(destination + (0.0,)))
+            finally:
+                game.timeevent_add(_remove_beam_origin, (anchor,), 1000, 1)
     dx, dy = end[0]-start[0], end[1]-start[1]
     length2 = dx*dx + dy*dy
     midpoint = location(((start[0]+end[0])/2.0, (start[1]+end[1])/2.0))[0]
