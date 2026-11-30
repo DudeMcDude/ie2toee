@@ -366,6 +366,11 @@ def bcs_module(game, ids, resref, ident, area, gen):
             break
     if any(t.name == 'Clicked' for trig, _ in b.blocks for t in trig):
         src.append('HANDLES_CLICK = True\n')
+        state_doors = {t.args[0].name.lower() for trig, _ in b.blocks
+                       if any(test.name == 'Clicked' for test in trig)
+                       for t in trig if t.name == 'OpenState' and isinstance(t.args[0], S.Obj) and t.args[0].name}
+        if state_doors:
+            src.append('CLICK_STATE_DOORS = %r\n' % sorted(state_doors))
     src.append('KIND = %r   # cutscene class: dialog = only faces/waits + one dialogue (run as a scripted dialogue start)\n'
                % cutscene_kind(b))
     casts = any(re.search(r'\bA\.(Spell|ForceSpell|ReallyForceSpell|ApplySpell|SpellPoint|ForceSpellPoint)', x) for x in src)
@@ -400,6 +405,13 @@ def actor_script(sid, ident, area, dlg_parts, bcs_mods):
                '    if SCRIPTS:\n        return rt.combat_round(attachee, IDENT, AREA, SCRIPTS)\n'
                '    return rt.scriptless_combat_turn(attachee, AREA)\n')
     return '\n'.join(src)
+
+def challenge_xp(game):
+    if not game.find('moncrate', '2da'):
+        return []
+    rows = [line.split() for line in game.read('moncrate', '2da').decode('latin1').splitlines() if line.strip()]
+    return [[int(value) for value in row[1:]] for row in rows[3:]]
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -607,7 +619,7 @@ def main():
                 xp[f[0].upper()] = int(f[1])
     except Exception:
         pass
-    w(os.path.join(scr, 'ie_xp.py'), HEADER + 'XP = %r\n' % xp)
+    w(os.path.join(scr, 'ie_xp.py'), HEADER + 'XP = %r\nCHALLENGE_XP = %r\n' % (xp, challenge_xp(game)))
     w(os.path.join(scr, 'ie_areas.py'), HEADER + 'MAPS = %r\nPLACEMENTS = %r\nSCRIPTS = %r\nCLASS_LEVELS = %r\nNEWGAME = %r\n' % (am, pl, asc, class_levels(ids), dict((k.upper(), int(v)) for k, v in (x.split('=') for x in a.new_game))))
     json.dump(rep, open(os.path.join(a.out, 'report.json'), 'w'), indent=1)
     print(json.dumps({k: v for k, v in rep.items() if k != 'unknown'}, indent=1))

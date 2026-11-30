@@ -24,6 +24,7 @@ OVERLAY_BASE = 7000
 _doors = []              # [(door dict, portal handle, last_open)]
 _area = None
 _door_users = {}
+_scripted_closes = set()
 _scripts = {}
 _gen = 0             # bumped per start(): polls of an earlier load stop
 _sequence_art = {}
@@ -58,6 +59,12 @@ def use_key(portal, user):
     if user in game.party and portal.type == obj_t_portal and portal.id in _scripts:
         spec, script = _scripts[portal.id]
         if getattr(script, 'HANDLES_CLICK', False):
+            # A lever script reads its new open/closed state when clicked.
+            # Normal locked doors still receive their pre-unlock interaction.
+            if (spec['name'].lower() in getattr(script, 'CLICK_STATE_DOORS', ())
+                    and not portal.portal_flags_get() & OPF_LOCKED):
+                _door_users[portal.id] = (user, True)
+                return RUN_DEFAULT
             _run(spec, portal, script, user, {'Clicked': user})
     if user in game.party and portal.type == obj_t_portal and portal.portal_flags_get() & OPF_LOCKED:
         import ie_itemrt
@@ -73,7 +80,7 @@ def use_key(portal, user):
     if user in game.party and portal.type == obj_t_portal and not _is_open(portal) and not portal.portal_flags_get() & OPF_LOCKED:
         for spec, obj, last in _doors:
             if obj == portal and spec.get('script'):
-                _door_users[portal.id] = user
+                _door_users[portal.id] = (user, False)
                 break
     return RUN_DEFAULT
 
@@ -82,6 +89,16 @@ def _run(spec, portal, script, user, events):
     import ie_runtime as rt
     area = _area[2:] if _area.startswith('I2AR') else _area
     rt.run_script(rt.Ctx(portal, user, spec['name'], area, events), script.BLOCKS)
+
+def script_close(portal):
+    if portal.id in _scripts:
+        _scripted_closes.add(portal.id)
+    portal.portal_toggle_open()
+
+def signal(portal, sender, number):
+    if portal.id in _scripts:
+        spec, script = _scripts[portal.id]
+        _run(spec, portal, script, sender, {'Trigger': number})
 
 
 def _attach_key(area, spec, portal):
@@ -122,6 +139,7 @@ def setup(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     global _doors, _area
     _scripts.clear()
     _door_users.clear()
+    _scripted_closes.clear()
     mod = __import__('ie_doors_' + area.lower())
     game.ground_overlay_remove(-1)
     _doors = []
@@ -160,6 +178,7 @@ def start(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     flags and ground patches follow each portal's current (saved) state."""
     global _doors, _area, _gen
     _door_users.clear()
+    _scripted_closes.clear()
     _scripts.clear()
     mod = __import__('ie_doors_' + area.lower())
     game.ground_overlay_remove(-1)
@@ -211,9 +230,22 @@ def poll(area, gen=None):
             _apply(idx, d, now)
             _doors[idx][2] = now
             print("ie_doors: %s %s" % (d['name'], now and 'opened' or 'closed'))
-            user = _door_users.pop(p.id, None) if d.get('script') else None
-            if now and user and script:
-                _run(d, p, script[1], user, {'Opened': user})
+            interaction = _door_users.pop(p.id, None) if d.get('script') else None
+            # Temple+'s close-door animation skips san_use. On a lever only,
+            # recover the nearby operator unless an IE script closed it.
+            if (not now and not interaction and p.id not in _scripted_closes and script
+                    and d['name'].lower() in getattr(script[1], 'CLICK_STATE_DOORS', ())):
+                nearby = [pc for pc in game.party if pc.distance_to(p) <= 10]
+                if nearby:
+                    interaction = (min(nearby, key=lambda pc: pc.distance_to(p)), True)
+            _scripted_closes.discard(p.id)
+            if interaction and script:
+                user, clicked = interaction
+                events = {'Opened': user} if now else {}
+                if clicked:
+                    events['Clicked'] = user
+                if events:
+                    _run(d, p, script[1], user, events)
     game.timeevent_add(poll, (area, gen), POLL_MS, 1)
     return 0
 

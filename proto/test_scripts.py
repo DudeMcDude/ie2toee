@@ -162,6 +162,15 @@ rt.run_script(clicked, [
 ])
 check('one click reaches the matching range branch and retains its operator', responses == [entrant]
       and 'Clicked' not in clicked.events)
+lever = rt.Ctx(None, entrant, 'lever', 'AR4102', {'Clicked': entrant})
+responses = []
+rt.run_script(lever, [
+    (lambda c: T.Clicked(c, pc) and False, [(100, [lambda c: responses.append('closed')])]),
+    (lambda c: T.Clicked(c, pc), [(100, [lambda c: responses.append('hint'), rt.CONT])]),
+    (lambda c: T.Clicked(c, pc), [(100, [lambda c: responses.append('open')])]),
+])
+check('a single lever click survives a failed branch and Continue', responses == ['hint', 'open']
+      and 'Clicked' not in lever.events)
 Game.party.remove(entrant)
 
 # Multiple ARE rows can share Illium's script name. Only the matching tier is present.
@@ -178,6 +187,7 @@ rt._aliases['AR4000'] = {'illium': placements}
 for rank in (1, 2, 3):
     rt.ie_vars.put('AR4000:ie2toee_spawn_difficulty', rank)
     check('Illium resolves on encounter tier %d' % rank, rt.N(region, 'Illium') is variants[rank - 1])
+    check('area difficulty trigger reads tier %d' % rank, T.CheckAreaDiffLevel(rt.Ctx(None, None, '', 'AR4000'), rank))
 
 # A door may poll its script before all named actors have bound on map load.
 guard_ctx = rt.Ctx(None, None, 'AR3001_Door3', 'AR3001')
@@ -203,6 +213,9 @@ def mod(name, blocks):
 ran = []
 m1 = mod('ie_bcs_t_drop', [(lambda c: True, [(100, [lambda c: A.ChangeCurrentScript(c, '')])])])
 m2 = mod('ie_bcs_t_ai', [(lambda c: True, [(100, [lambda c: ran.append(1)])])])
+rt._actor_names.setdefault('AR4000', {})['40ilium_0'] = 'Illium'
+rt.tick(variants[0], '40ilium_0', 'AR4000', [m2], force=True)
+check('omitted Illium cannot run its script on another tier', ran == [])
 gob = Obj('gob'); OBJS['gob'] = gob
 rt.tick(gob, 'gob', 'AR1200', [m1, m2], force=True)
 check('ChangeCurrentScript round: later scripts wait', ran == [])

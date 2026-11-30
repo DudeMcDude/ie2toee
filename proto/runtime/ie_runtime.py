@@ -496,6 +496,20 @@ class _Triggers(object):
             return False
         actor = c if obj == c.me else ctx_for(obj)
         return bool(get_var(actor, '#creature_area_flags', 'LOCALS') & mask)
+    def CheckAreaDiffLevel(self, c, level):
+        area = (c.area or '').upper().replace('I2AR', 'AR')
+        rank = ie_vars.get(area + ':ie2toee_spawn_difficulty')
+        if not rank and area:
+            try:
+                placements = __import__('ie_creatures_' + area.lower()).CREATURES
+                for spec in placements:
+                    if spec.get('area_spawn'):
+                        area_spawn_allowed(spec)
+                        break
+            except ImportError:
+                pass
+            rank = ie_vars.get(area + ':ie2toee_spawn_difficulty')
+        return (rank or 1) == level
     def RandomNum(self, c, rng, n): return random.randint(1, max(1, rng)) == n
     def RandomNumGT(self, c, rng, n): return random.randint(1, max(1, rng)) > n
     def RandomNumLT(self, c, rng, n): return random.randint(1, max(1, rng)) < n
@@ -580,6 +594,7 @@ class _Triggers(object):
         flags = (1 if native & OPF_OPEN else 0) | (2 if native & OPF_LOCKED else 0)
         return flags & mask == mask
     def Opened(self, c, obj=None): return self._event(c, 'Opened')
+    def Trigger(self, c, number): return c.events.get('Trigger') == number
     def Unlocked(self, c, obj=None): return self._event(c, 'Unlocked')
     def _event(self, c, ev):
         if ev in c.events:
@@ -1060,6 +1075,12 @@ class _Actions(object):
             actor = c if obj == c.me else ctx_for(obj)
             flags = get_var(actor, '#creature_area_flags', 'LOCALS')
             set_var(actor, '#creature_area_flags', 'LOCALS', flags | mask if enabled else flags & ~mask)
+            if IN_GAME and mask & 0x20000:  # IWD2 MC_INVULNERABLE
+                (obj.object_flag_set if enabled else obj.object_flag_unset)(OF_INVULNERABLE)
+    def SetDoorFlag(self, c, door, mask, enabled):
+        if IN_GAME and door and door.type == obj_t_portal and mask & 8192:
+            # IWD2 DOOR_HIDDEN leaves the physical door and its state in place.
+            (door.object_flag_set if enabled else door.object_flag_unset)(OF_CLICK_THROUGH)
     def BitGlobal(self, c, name, scope, bits, mode):
         v = get_var(c, name, scope)
         v = {0: bits, 1: v & bits, 2: v | bits, 3: v ^ bits, 4: v & ~bits}.get(mode, v)   # GemRB BM_SET/AND/OR/XOR/NAND (BITMODE.IDS 1-3)
@@ -1169,6 +1190,17 @@ class _Actions(object):
             return
         self.AddexperienceParty(c, xp)
     AddXpVar = AddXPVar
+    def AddExperiencePartyCR(self, c, cr):
+        living = [pc for pc in _party() if not _dead(pc)]
+        if living and CHALLENGE_XP:
+            level = sum(pc.stat_level_get(stat_level) for pc in living) // len(living)
+            row = CHALLENGE_XP[min(max(1, level), len(CHALLENGE_XP)) - 1]
+            # IWD2 indexes the table by CR from its first (fractional) column
+            # and halves the result before dividing it among the living party.
+            award = row[min(max(1, cr), len(row)) - 1] // 2 // len(living)
+            for pc in living:
+                pc.award_experience(award)
+            log('XP CR %d level %d: %d each' % (cr, level, award))
     def AddexperienceParty(self, c, xp):
         log('XP party %d' % xp)
         for pc in _party():
@@ -1184,6 +1216,11 @@ class _Actions(object):
             else:
                 item_give(res, obj)
         log('GIVE %s -> %s' % (res, obj is not None and 'target' or 'none'))
+    def TransferInventory(self, c, source, target):
+        if IN_GAME and source and target and source != target:
+            items = {item.id: item for item in ie_itemrt._inv(source)}
+            for item in items.values():
+                ie_itemrt.transfer(target, item)
     def GiveItemCreate(self, c, res, obj, a=0, b=0, d=0):
         if obj is not None and IN_GAME:
             item_give(res, obj)
@@ -1495,7 +1532,12 @@ class _Actions(object):
     def CloseDoor(self, c, door):
         door = N(c, door)
         if IN_GAME and door and door.type == obj_t_portal and door.portal_flags_get() & OPF_OPEN:
-            door.portal_toggle_open()
+            import ie_doors
+            ie_doors.script_close(door)
+    def SendTrigger(self, c, target, number):
+        if IN_GAME and target and target.type == obj_t_portal:
+            import ie_doors
+            ie_doors.signal(target, c.me, number)
     def Unlock(self, c, door):
         if IN_GAME and door is not None:
             try:
@@ -1525,6 +1567,13 @@ class _Actions(object):
         if not IN_GAME:
             log('SPELL %s %s -> %r' % (mode, spell, obj))
             return None if mode == 'apply' else 6
+        import ie_spellrt
+        if mode == 'really' and obj:
+            blast = (ie_spellrt.entry(ie_spellrt.resref(spell)) or {}).get('staff_blast')
+            if blast:
+                if not MODE['dry']:
+                    ie_spellrt.staff_blast(c.me, obj, blast)
+                return None
         r = _round_for(c)
         if MODE.get('probe') and (mode != 'apply' or obj is None or obj == c.me):
             MODE['fail'].append('%s %s' % (mode, spell)); return None
@@ -1756,9 +1805,11 @@ def create_item_in_inventory(proto, obj):
 
 # XPLIST.2DA style rows used by AddXP2DA (filled from the player's 2DA by the converter: ie_xp.py)
 XP2DA = {}
+CHALLENGE_XP = []
 try:
     import ie_xp
     XP2DA = ie_xp.XP
+    CHALLENGE_XP = getattr(ie_xp, 'CHALLENGE_XP', [])
 except ImportError:
     pass
 
@@ -1822,7 +1873,7 @@ def run_script(c, blocks):
     """IE script round: blocks = [(cond_fn, [(weight, [action_fns])])]. Top-down; the first block whose condition
     holds runs one weighted-random response. If that response ends with Continue(), evaluation goes on."""
     for cond, responses in blocks:
-        click = c.events.get('Clicked') if c.region_name else None
+        click = c.events.get('Clicked')
         try:
             ok = cond(c)
         except Exception as e:
@@ -1840,6 +1891,8 @@ def run_script(c, blocks):
             log('BLOCK %s #%d' % (c.ident, bi))
         acts = list(resp)
         cont = bool(acts) and getattr(acts[-1], 'is_continue', False)
+        if cont and click is not None:
+            c.events['Clicked'] = click
         if MODE['round']:
             # combat round (san_start_combat): dry-run the response first; if one of its Spell/Attack actions is not
             # feasible right now (no slot, out of range, no LOS, target already affected, ...) the block does not fire
@@ -1921,6 +1974,13 @@ def tick(obj, ident, area, scripts, force=False):
     """Run one script round for a creature/area. `scripts` = list of generated BCS modules in IE priority order
     (override, specifics, class, race, general, default). Throttled to ROUND_SECS; skipped while the object's
     action queue is busy (unless an event is pending)."""
+    # Temple+ can deliver a queued heartbeat even after the area pass hides a
+    # placement. Only the difficulty variant selected for this visit runs AI.
+    if area and obj is not None:
+        actor = _ident_actor(area, ident)
+        placement = (_actor_placements(area, actor) or {}).get(ident, {}) if actor else {}
+        if not area_spawn_allowed(placement):
+            return
     ident, area = who(obj, ident, area)
     now = _now()
     ev = _events.setdefault(ident, {})

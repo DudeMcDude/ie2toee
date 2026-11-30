@@ -200,6 +200,18 @@ def _remove_beam_origin(anchor):
     return 1
 
 
+def staff_blast(caster, center, damage):
+    # IWD2's INAREA projectile covers approximately fifteen feet.
+    count, sides, bonus, dc = damage
+    dice = dice_new('%dd%d' % (count, sides))
+    dice.bonus = bonus
+    game.particles('sp-Fireball-Hit', center.location)
+    for target in game.obj_list_range(center.location, 15, OLC_CRITTERS):
+        if not target.is_dead_or_destroyed() and not target.object_flags_get() & OF_OFF:
+            target.reflex_save_and_damage(caster, dc, D20_Save_Reduction_Half, D20STD_F_NONE,
+                                          dice, D20DT_MAGIC, D20DAP_UNSPECIFIED)
+
+
 def prism_beam(start, end, damage):
     from utilities import location_from_axis
     import ie_travel

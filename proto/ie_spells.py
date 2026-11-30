@@ -483,6 +483,12 @@ def convert(game, tp, out, options=None):
             continue
         rows[r] = dict(t=m['toee'], c=m['cls'], ty=m['ie_type'], l=m['ie_level'], lv=m['lv'], ai=m['ai'],
                        n=m['label'])
+        if r.lower() == 'spwi091' and game.read(r, 'spl')[:8] == b'SPL V2.0':
+            spl = iespl.Spl(game.read(r, 'spl'), r)
+            for band, fx in spl.all_effects():
+                if (band == 0 and spl.abilities[0]['projectile'] == 94 and fx.opcode == 12
+                        and fx.target == 2 and fx.param2 == 0x400003 and fx.save_type == 8):
+                    rows[r]['staff_blast'] = (fx.dice_n, fx.dice_s, fx.param1, 10 + spl.level + fx.save_bonus)
         if r.lower() in ('spin224', 'spwi092'):  # ARE lightning without a creature caster
             spl = iespl.Spl(game.read(r, 'spl'), r)
             hits = [fx for band, fx in spl.all_effects() if band == 0 and fx.opcode == 12 and fx.target == 2
