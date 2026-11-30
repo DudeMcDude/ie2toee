@@ -219,6 +219,12 @@
     "AR4001": {
       "limit_scroll_to_art": true
     },
+    "AR4100": {
+      "limit_scroll_to_art": true
+    },
+    "AR5000": {
+      "limit_scroll_to_art": true
+    },
     "AR4102": {
       "sequence_art": {"Prism": "PrismSequence"}
     },

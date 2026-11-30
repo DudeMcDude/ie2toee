@@ -102,6 +102,22 @@ ar['AR1001']['regions'][0]['anchor'] = [5, 6]
 check('icon on the anchor tile when the region has one', X.build(ar)[0]['AR1001'] == [(5, 6, 2001)])
 check('unconverted exit gets no icon', icons['AR1000'] == [(2, 2, 2000)] and len(skipped) == 1)
 
+# Enabling the Western Pass must leave the jump IDs already baked into later maps intact.
+import copy
+temple = {'I2AR4100': copy.deepcopy(data.AREAS['AR1000']),
+          'I2AR4101': copy.deepcopy(data.AREAS['AR1001'])}
+for area in temple.values():
+    for route in area['regions']:
+        if route['dest_area'] in ('AR1000', 'AR1001'):
+            route['dest_area'] = {'AR1000':'I2AR4100', 'AR1001':'I2AR4101'}[route['dest_area']]
+original_rows = X.build(temple)[1]
+temple['I2AR5000'] = dict(entrances={'FR4100': (5, 6, 0)}, regions=[])
+temple['I2AR4100']['regions'].append(dict(name='To5000', poly=[], anchor=(3,4), dest_area='I2AR5000',
+    dest_map=5151, dest_entrance='FR4100', active_at_start=1, checkpoint_exit=1))
+icons2, rows2, _ = X.build(temple)
+check('Western Pass adds one jump without renumbering saved exits', set(rows2)-set(original_rows) ==
+      {(1899,'I2AR4100-To5000-to-I2AR5000',5151,5,6)} and set(original_rows).issubset(rows2))
+
 # 4. save/load: restored poll adopts a fresh module state; a stale second poll stops
 game.events[:] = []
 T._last_poll = 0.0; T._gen = 0; T._armed = True; T._map = 5900; T._noted.clear()

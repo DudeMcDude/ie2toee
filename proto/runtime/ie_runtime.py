@@ -1464,6 +1464,13 @@ class _Actions(object):
     def UnhideGUI(self, c):
         import ie_cutscene; ie_cutscene.gui(1)
     def ClearPartyEffects(self, c): return None
+    def SpellCastEffect(self, c, actor, sound1, sound2, sound3, effect, speed, sequence):
+        if IN_GAME and actor and effect == 15:  # SCEFFECT GLOW_INVOCATION
+            game.particles('cast-Evocation-conj', actor)
+    def SpellHitEffectPoint(self, c, src, point, effect, height=0):
+        if IN_GAME and effect == 16:  # SHEFFECT DISINTEGRATE at an ARE point
+            u, v = ie_to_tile(c.area, *point)
+            game.particles('sp-Shatter-hit', location_from_axis(u, v))
     def SpellHitEffectSprite(self, c, src, tgt, eff, height=0):
         if IN_GAME and (tgt or c.me) is not None:
             try:

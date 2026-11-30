@@ -60,6 +60,10 @@ def collect(workdir, areas, text=None, game=None):
             if area == 'I2AR4001' and dest == 'I2AR4000':
                 extra['checkpoint_exit'] = 1
                 extra['active_at_start'] = 1
+            if area == 'I2AR4100' and dest == 'I2AR5000':
+                # Reconcile this new exit even when loading an older saved sector.
+                extra['checkpoint_exit'] = 1
+                extra['behind_door'] = 'AR4100_ICEWALL'
             regs.append(dict(extra, name=r['name'], poly=[[round(float(x), 2), round(float(y), 2)] for x, y in r['poly']],
                              dest_area=dest, dest_entrance=r_ent))
         data[area] = dict(map=mid, entrances=ents, regions=regs, infos=infos, triggers=triggers)

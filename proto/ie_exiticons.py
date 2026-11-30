@@ -104,6 +104,10 @@ def build(areas):
                 skipped.append('%s %s -> %s (not converted)' % (area, r['name'], r['dest_area'])); continue
             u, v, _o = areas[r['dest_area']]['entrances'][r['dest_entrance']]
             jp = r.get('world_jump')
+            if area == 'I2AR4100' and r['name'].lower() == 'to5000':
+                # This exit became playable after the other Ice Temple maps shipped.
+                # Saved scenery objects still reference their original jump IDs.
+                jp = 1899
             if jp is None:
                 jp = JP_BASE + n
                 n += 1

@@ -158,11 +158,16 @@ def area_names(ie, w, specs, shops, start_area='AR1000', prefix=''):
     g = iefs.IEGame(ie); t = iescript.Tlk.load(iescript.find_tlk(ie))
     wmp = {}
     try:
-        b = g.read('worldmap', 'wmp'); off = struct.unpack_from('<I', b, 12)[0]
-        cnt, ao = struct.unpack_from('<II', b, off + 0x20)
-        for i in range(cnt):
-            o = ao + i * 0xf0
-            wmp[b[o:o + 8].split(b'\0')[0].decode('latin-1').upper()] = t.get(struct.unpack_from('<i', b, o + 0x40)[0])
+        b = g.read('worldmap', 'wmp')
+        count, first = struct.unpack_from('<II', b, 8)
+        for sheet in range(count):
+            cnt, ao = struct.unpack_from('<II', b, first + sheet * 184 + 0x20)
+            for i in range(cnt):
+                o = ao + i * 0xf0
+                key = b[o:o + 8].split(b'\0')[0].decode('latin-1').upper()
+                caption = struct.unpack_from('<i', b, o + 0x40)[0]
+                if caption >= 0 and not wmp.get(key):
+                    wmp[key] = t.get(caption)
     except Exception as ex:
         print('warning: worldmap names: %s' % ex)
     town = wmp.get(start_area) or start_area

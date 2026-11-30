@@ -193,6 +193,9 @@ def _revealed_exits(area, now):
             state = ie_runtime.get_var(None, '__ie_region_active_' + route['name'], source.replace('I2AR','AR'))
             if state or route.get('checkpoint_exit'):
                 enabled = state > 0 if state else route['active_at_start']
+                if enabled and route.get('behind_door'):
+                    ctx = ie_runtime.Ctx(None, None, '', source.replace('I2AR','AR'))
+                    enabled = ie_runtime.T.OpenState(ctx, ie_runtime.N(ctx, route['behind_door']), 1)
                 nearby = [o for o in game.obj_list_range(loc, 70, OLC_SCENERY)
                           if o.obj_get_int(obj_f_scenery_teleport_to) == route['local_jump']]
                 if enabled and not nearby:

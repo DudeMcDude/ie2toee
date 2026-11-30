@@ -510,7 +510,7 @@ def main():
     from ie_world_routes import FORTRESS, ICE_TEMPLE, SHAENGARNE
     for spec in a.area_map:
         area = spec.split(':')[0].upper()
-        if area not in SHAENGARNE + FORTRESS + ICE_TEMPLE:
+        if area not in SHAENGARNE + FORTRESS + ICE_TEMPLE + ('AR5000',):
             continue
         source = Are(game.read(area, 'are'))
         for door in source.doors:
