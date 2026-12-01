@@ -904,6 +904,15 @@ class _Actions(object):
         if IN_GAME and obj is not None:
             c.me.attack(obj)
     def AttackOneRound(self, c, obj): self.Attack(c, obj); return 6
+    def UseItem(self, c, res, obj):
+        # BELBYE casts SPIN986 (classic) or SPIN184 (EE) on its wielder.
+        # Both remove the creature after one second without crediting a death.
+        if res.lower() != 'belbye':
+            return self.__getattr__('UseItem')(c, res, obj)
+        if IN_GAME and obj and obj == c.me and obj.type == obj_t_npc and obj not in game.party:
+            log('BELBYE departure: %s' % c.ident)
+            game.timeevent_add(_destroy, (obj,), 1000, 1)
+            game.particles('sp-Dimension Door', obj)
     def EscapeArea(self, c):
         log('ESCAPE %s' % c.ident)
         if IN_GAME and c.me is not None:

@@ -60,7 +60,8 @@ VALE = ['AR3000', 'AR3001', 'AR3101', 'AR3201', 'AR3301', 'AR3401', 'AR3501', 'A
 FORGOTTEN_TEMPLE = ['AR3600', 'AR3601', 'AR3602', 'AR3603']
 DRAGONS_EYE_LEVELS = ['AR4001', 'AR4002', 'AR4003', 'AR4004', 'AR4005']
 CHAPTER_DUNGEONS = VALE + FORGOTTEN_TEMPLE + ['AR4000'] + DRAGONS_EYE_LEVELS
-NEW_AREAS = PASS_ROOMS + KULDAHAR + CHAPTER_DUNGEONS
+HAND_EXTERIOR = 'AR5000'
+NEW_AREAS = PASS_ROOMS + KULDAHAR + CHAPTER_DUNGEONS + [HAND_EXTERIOR]
 INTERIORS += ['AR2000'] + NEW_AREAS
 # 5052..5065, 5068..5069 and 5079 are usable. Leave the engine's special maps alone.
 AREA_IDS = {'AR2000': 5051}
@@ -79,6 +80,8 @@ def map_id(i, ar):
 def script_base(i):
     """interior n's actor script ids (clear of the baked-object scripts GENERIC_BASE + n = 1281..)"""
     # (n >= 19: 1500.. in steps of 50, clear of the spawnables 1400..1498 and the speech bubbles 1499)
+    if i >= 1 and INTERIORS[i - 1] == HAND_EXTERIOR:
+        return 7800
     if i >= 1 and INTERIORS[i - 1] in DRAGONS_EYE_LEVELS:
         return 7000 + 160 * DRAGONS_EYE_LEVELS.index(INTERIORS[i - 1])
     if i >= 1 and INTERIORS[i - 1] in CHAPTER_DUNGEONS:
@@ -91,6 +94,8 @@ def script_base(i):
 
 def name_base(i):
     """interior n's creature name ids (description .mes): 20 per area, 60 for the cave (AR1201, 45 actors)"""
+    if i >= 1 and INTERIORS[i - 1] == HAND_EXTERIOR:
+        return 31800
     if i >= 1 and INTERIORS[i - 1] in DRAGONS_EYE_LEVELS:
         return 31000 + 160 * DRAGONS_EYE_LEVELS.index(INTERIORS[i - 1])
     if i >= 1 and INTERIORS[i - 1] in CHAPTER_DUNGEONS:
@@ -318,6 +323,19 @@ def map_names(td, names, maplist, dest):
             f.write('{%d}{%s}\n' % (k, d.get(k) or ml.get(k) or 'Map %d' % k))
 
 
+def painted_map_limits(work, area, mid):
+    from ie2toee import CAL_X0, CAL_Y0
+    with open(os.path.join(work, area + '_objects.json')) as f:
+        placement = json.load(f)['placement']
+    with open(os.path.join(work, area + '_report.json')) as f:
+        width, height = json.load(f)['size_px']
+    cx, cy = placement['canvas_offset']
+    dx, dy = placement['cal']
+    left, top = CAL_X0 + dx - cx, CAL_Y0 + dy - cy
+    scale = placement['scale']
+    return '{%d}{%d,%d,%d,%d}' % (mid, left, top, left - round(width*scale), top - round(height*scale))
+
+
 def starting_equipment(root, module, rules_dir):
     """Keep custom kits; restore the stock class kit when Co8 expects its shop map."""
     td = toeedata.ToEEData(root, module)
@@ -420,7 +438,7 @@ def convert(a, stage):
                                                               ['placement']['canvas_offset']))]      # (merges the interiors into ie_areas.py)
              for ar, mid in sorted(interiors.items())), []))
     for ar in [AREA] + sorted(interiors):     # ARE trigger regions with a script (e.g. AR1200 CARATRG1 -> Caravan_Quest)
-        if ar in FORGOTTEN_TEMPLE + DRAGONS_EYE_LEVELS:
+        if ar in FORGOTTEN_TEMPLE + DRAGONS_EYE_LEVELS + [HAND_EXTERIOR]:
             dlg_cmd += ['--append-journal-area', ar]
         for r in json.load(open(os.path.join(w, ar + '_objects.json')))['regions']:
             if r['type'] != 'travel' and r.get('script'):
@@ -429,8 +447,12 @@ def convert(a, stage):
     # published campaign first so adding a new dialogue cannot renumber a saved NPC.
     baseline_dir = os.path.join(w, 'chapter1_dialogue')
     baseline = dlg_cmd[:2] + [baseline_dir] + dlg_cmd[3:5]
+    chapter2_dialogue = dlg_cmd[:5]
     for flag, value in zip(dlg_cmd[5::2], dlg_cmd[6::2]):
         area = value.split(':')[1 if flag == '--actor' else 0]
+        if area == HAND_EXTERIOR:
+            continue
+        chapter2_dialogue.extend((flag, value))
         if area not in DRAGONS_EYE_LEVELS:
             baseline.extend((flag, value))
     run('chapter 1 spawn dialogue', baseline)
@@ -438,11 +460,15 @@ def convert(a, stage):
     spawn_cmd = ['ie_creatures.py', 'spawnables', ie, toee, spw] + tpa
     run('chapter 1 spawnables', spawn_cmd + ['--scr', baseline_dir, '--script-base', '1400',
         '--script-max', '1498', '--area', AREA] + sum((['--append-area' if ar in FORGOTTEN_TEMPLE else '--area', ar]
-        for ar in sorted(interiors) if ar not in DRAGONS_EYE_LEVELS), []))
-    run('dialogue', dlg_cmd)
+        for ar in sorted(interiors) if ar not in DRAGONS_EYE_LEVELS + [HAND_EXTERIOR]), []))
+    run('dialogue', chapter2_dialogue)
     run('chapter 2 spawnables', spawn_cmd + ['--extend', '--scr', os.path.join(cre, 'dialogue'),
         '--script-base', '8000', '--script-max', '8499', '--name-base', '32000'] +
         sum((['--area', ar] for ar in DRAGONS_EYE_LEVELS if ar in interiors), []))
+    if HAND_EXTERIOR in interiors:
+        run('Severed Hand dialogue', dlg_cmd)
+        run('Severed Hand spawnables', spawn_cmd + ['--extend', '--scr', os.path.join(cre, 'dialogue'),
+            '--script-base', '8500', '--script-max', '8599', '--name-base', '32400', '--area', HAND_EXTERIOR])
     sa = os.path.join(spw, 'dialogue_actors.txt')     # spawned creatures' own scripts/dialogue: second dialogue pass
     if os.path.isfile(sa) and open(sa).read().split():
         run('dialogue + spawnables', dlg_cmd + open(sa).read().split())
@@ -632,8 +658,10 @@ def convert(a, stage):
         lim = td.read('rules/MapLimits.mes').decode('latin-1').splitlines()
     except FileNotFoundError:
         lim = []
-    open(os.path.join(M, 'rules', 'MapLimits.mes'), 'w', encoding='latin-1', newline='\r\n').write(
-        '\n'.join(l for l in lim if not (re.match(r'\s*\{(\d+)\}', l) and int(re.match(r'\s*\{(\d+)\}', l).group(1)) in ids.values())) + '\n')
+    lim = [l for l in lim if not (re.match(r'\s*\{(\d+)\}', l) and int(re.match(r'\s*\{(\d+)\}', l).group(1)) in ids.values())]
+    if HAND_EXTERIOR in ids:
+        lim.append(painted_map_limits(w, HAND_EXTERIOR, ids[HAND_EXTERIOR]))
+    open(os.path.join(M, 'rules', 'MapLimits.mes'), 'w', encoding='latin-1', newline='\r\n').write('\n'.join(lim) + '\n')
     open(os.path.join(M, 'rules', 'daynight.nxd'), 'wb').close()   # no vanilla NPC day/night moves (they name map ids)
     copy_early_to_core(M, C)   # town map names / scroll limits are read before modules\IWD is mounted
     print('module overlay: %s  (%d areas: %s + %d interiors)' % (os.path.join(out, 'install'), 1 + len(interiors), AREA, len(interiors)))

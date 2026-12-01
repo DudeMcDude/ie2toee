@@ -9,7 +9,9 @@ def add_world_routes(data, game):
     else:
         routes = [('AR2000', 'AR2100', None, 1800), ('AR2100', 'AR3000', 'Vale_Quest', 1802),
                   ('AR2100', 'AR3600', '#ar3600_reveal', 1804),
-                  ('AR2100', 'AR4000', '#ar4000_reveal', 1806)]
+                  ('AR2100', 'AR4000', '#ar4000_reveal', 1806),
+                  ('AR2100', 'AR5000', '#ar5000_reveal', 1808),
+                  ('AR4000', 'AR5000', '#ar5000_reveal', 1810)]
     routes = [r for r in routes if prefix + r[0] in data and prefix + r[1] in data]
     if not routes:
         return
