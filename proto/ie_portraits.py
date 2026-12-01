@@ -245,7 +245,17 @@ ART_IDS = {
     '00welp': (13950, 'BarghestWhelp'),
     '30wolwor': (13970, 'Worg'),
     '30beetq': (13990, 'FireBeetleQueen'),
+    # Chapter 2 first 8 (IWD2 Western Pass / Ice Temple)
+    'fomorian_giant': (14570, 'FomorianGiant'),
+    'remorhaz': (14580, 'Remorhaz'),
+    'queen_remorhaz': (14590, 'QueenRemorhaz'),
+    'ice_golem': (14600, 'IceGolem'),
+    'crystal_golem': (14610, 'CrystalGolem'),
+    'doom_guard': (14620, 'DoomGuard'),
+    'white_abishai': (14630, 'WhiteAbishai'),
+    'polar_bear': (14640, 'PolarBear'),
 }
+
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
     'eh_mercenary_veteran': 12810,
@@ -363,7 +373,16 @@ FLIPS = {
     '00welp': 13960,
     '30wolwor': 13980,
     '30beetq': 14000,
+    # Chapter 2 first 8 (queen remorhaz is a unique boss, no flip)
+    'fomorian_giant': 15310,
+    'remorhaz': 15320,
+    'ice_golem': 15330,
+    'crystal_golem': 15340,
+    'doom_guard': 15350,
+    'white_abishai': 15360,
+    'polar_bear': 15370,
 }
+
 # Face boxes on the 1200x1384 master, set by eye: (centre x, top of head/hair/crown, bottom of chin/beard).
 # _m/_s are recropped from these (whole head + margin under the chin, like vanilla NPC_6001_m_Terjon);
 # the commissioned _m/_s PNGs are cropped too tight. A key without a box keeps its source _m/_s.

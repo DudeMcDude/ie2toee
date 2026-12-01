@@ -1091,6 +1091,26 @@ MONSTER_FAMILY.update(dict.fromkeys('30wolwor 30wolwos'.split(), 'worg'))
 MONSTER_POOLS['fire_beetle_queen'] = ((13990, 14000), ())
 MONSTER_FAMILY['30beetq'] = 'fire_beetle_queen'
 
+# Chapter 2 first 8: IWD2 Western Pass / Ice Temple
+PORTRAITS.update({
+    '41remhzq': 14590,   # Queen Remorhaz (unique boss, no flip)
+    '41vrassi': 14620,   # Vrassillus shares the Doom Guard art (fixed face)
+})
+MONSTER_POOLS['fomorian_giant'] = ((14570, 15310), ())
+MONSTER_FAMILY['40giafom'] = 'fomorian_giant'
+MONSTER_POOLS['remorhaz'] = ((14580, 15320), ())
+MONSTER_FAMILY.update(dict.fromkeys('41remhza 41remhzz'.split(), 'remorhaz'))
+MONSTER_POOLS['ice_golem'] = ((14600, 15330), ())
+MONSTER_FAMILY['41goleic'] = 'ice_golem'
+MONSTER_POOLS['crystal_golem'] = ((14610, 15340), ())
+MONSTER_FAMILY['41golemc'] = 'crystal_golem'
+MONSTER_POOLS['doom_guard'] = ((14620, 15350), ())
+MONSTER_FAMILY['41doomgd'] = 'doom_guard'
+MONSTER_POOLS['white_abishai'] = ((14630, 15360), ())
+MONSTER_FAMILY['41abishw'] = 'white_abishai'
+MONSTER_POOLS['polar_bear'] = ((14640, 15370), ())
+MONSTER_FAMILY['41bearpo'] = 'polar_bear'
+
 
 def monster_portrait(resref, seed):
     """Per-instance portrait for a generic monster resref (None if not ours). seed: stable per spawn, e.g. 'AREA:x:y'."""
