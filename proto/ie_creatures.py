@@ -1111,6 +1111,27 @@ MONSTER_FAMILY['41abishw'] = 'white_abishai'
 MONSTER_POOLS['polar_bear'] = ((14640, 15370), ())
 MONSTER_FAMILY['41bearpo'] = 'polar_bear'
 
+# Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
+PORTRAITS.update({
+    '41zack': 14240,
+    '41aocha': 14250,
+    '41cathin': 14260, '41cathi2': 14260, '41cathi3': 14260,
+    '41lysara': 14270, '41lysar2': 14270, '41lysar3': 14270,
+    '41oria': 14280, '41oria2': 14280, '41oria3': 14280,
+    '41oriaes': 14280,   # Oria's Essence: same person, not a separate portrait
+    '41xhaan': 14290,
+    '41ondabo': 14300,
+    '41nick': 14310,
+    '41ingrat': 14320,
+    '41rahm': 14330,
+    '41rengar': 14340,
+    '61prisu1': 14350,   # Master of Locks
+    '41assass': 14360,
+    '41bishop': 14370,
+    '41mystic': 14380,
+    '41warrio': 14390,
+})
+
 
 def monster_portrait(resref, seed):
     """Per-instance portrait for a generic monster resref (None if not ours). seed: stable per spawn, e.g. 'AREA:x:y'."""

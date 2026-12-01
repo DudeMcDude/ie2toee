@@ -254,6 +254,23 @@ ART_IDS = {
     'doom_guard': (14620, 'DoomGuard'),
     'white_abishai': (14630, 'WhiteAbishai'),
     'polar_bear': (14640, 'PolarBear'),
+    # Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
+    'zack': (14240, 'Zack'),
+    'aocha': (14250, 'Aocha'),
+    'cathin': (14260, 'Cathin'),
+    'lysara': (14270, 'Lysara'),
+    'oria': (14280, 'Oria'),
+    'xhaan': (14290, 'Xhaan'),
+    'ondabo': (14300, 'Ondabo'),
+    'nickademus': (14310, 'Nickademus'),
+    'ingrath': (14320, 'Ingrath'),
+    'rahm': (14330, 'Rahm'),
+    'rengar': (14340, 'Rengar'),
+    'master_of_locks': (14350, 'MasterOfLocks'),
+    'talisman_assassin': (14360, 'TalismanAssassin'),
+    'talisman_bishop': (14370, 'TalismanBishop'),
+    'talisman_mystic': (14380, 'TalismanMystic'),
+    'talisman_warrior': (14390, 'TalismanWarrior'),
 }
 
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
