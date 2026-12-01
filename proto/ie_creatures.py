@@ -1131,6 +1131,48 @@ MONSTER_FAMILY.update(dict.fromkeys('cdyucham higharch ohytrnd yuanmag'.split(),
 MONSTER_UPGRADED |= set('cdyucham higharch yuanmag'.split())
 
 
+# Chapter 2 first 8: IWD2 Western Pass / Ice Temple
+PORTRAITS.update({
+    '41remhzq': 14590,   # Queen Remorhaz (unique boss, no flip)
+    '41vrassi': 14620,   # Vrassillus shares the Doom Guard art (fixed face)
+})
+MONSTER_POOLS['fomorian_giant'] = ((14570, 15310), ())
+MONSTER_FAMILY.update(dict.fromkeys('40giafom 40rgiafo 41giafom'.split(), 'fomorian_giant'))
+MONSTER_POOLS['remorhaz'] = ((14580, 15320), ())
+MONSTER_FAMILY.update(dict.fromkeys('41remhza 41remhzz 41remhzr 41srem 41sdrem 41ssrem 41sshrem'.split(), 'remorhaz'))
+MONSTER_POOLS['ice_golem'] = ((14600, 15330), ())
+MONSTER_FAMILY['41goleic'] = 'ice_golem'
+MONSTER_POOLS['crystal_golem'] = ((14610, 15340), ())
+MONSTER_FAMILY['41golemc'] = 'crystal_golem'
+MONSTER_POOLS['doom_guard'] = ((14620, 15350), ())
+MONSTER_FAMILY['41doomgd'] = 'doom_guard'
+MONSTER_POOLS['white_abishai'] = ((14630, 15360), ())
+MONSTER_FAMILY.update(dict.fromkeys('41abishw 41wabish'.split(), 'white_abishai'))
+MONSTER_POOLS['polar_bear'] = ((14640, 15370), ())
+MONSTER_FAMILY['41bearpo'] = 'polar_bear'
+
+# Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
+PORTRAITS.update({
+    '41zack': 15540,
+    '41aocha': 15550,
+    '41cathin': 15560, '41cathi2': 15560, '41cathi3': 15560,
+    '41lysara': 15570, '41lysar2': 15570, '41lysar3': 15570,
+    '41oria': 15580, '41oria2': 15580, '41oria3': 15580,
+    '41oriaes': 15580,   # Oria's Essence: same person, not a separate portrait
+    '41xhaan': 15590,
+    '41ondabo': 15600,
+    '41nick': 15610,
+    '41ingrat': 15620,
+    '41rahm': 15630,
+    '41rengar': 15640,
+    '61prisu1': 15650,   # Master of Locks
+    '41assass': 15660,
+    '41bishop': 15670,
+    '41mystic': 14380,
+    '41warrio': 14390,
+})
+
+
 def monster_portrait(resref, seed):
     """Per-instance portrait for a generic monster resref (None if not ours). seed: stable per spawn, e.g. 'AREA:x:y'."""
     import zlib

@@ -278,6 +278,32 @@ ART_IDS = {
     'aurilite_frosttouch_m': (14350, 'AuriliteFrosttouchM'),
     'aurilite_frosttouch_f': (14360, 'AuriliteFrosttouchF'),
     'aurilite_postulant_m': (14370, 'AurilitePostulantM'),
+    # Chapter 2 first 8 (IWD2 Western Pass / Ice Temple)
+    'fomorian_giant': (14570, 'FomorianGiant'),
+    'remorhaz': (14580, 'Remorhaz'),
+    'queen_remorhaz': (14590, 'QueenRemorhaz'),
+    'ice_golem': (14600, 'IceGolem'),
+    'crystal_golem': (14610, 'CrystalGolem'),
+    'doom_guard': (14620, 'DoomGuard'),
+    'white_abishai': (14630, 'WhiteAbishai'),
+    'polar_bear': (14640, 'PolarBear'),
+    # Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
+    'zack': (15540, 'Zack'),
+    'aocha': (15550, 'Aocha'),
+    'cathin': (15560, 'Cathin'),
+    'lysara': (15570, 'Lysara'),
+    'oria': (15580, 'Oria'),
+    'xhaan': (15590, 'Xhaan'),
+    'ondabo': (15600, 'Ondabo'),
+    'nickademus': (15610, 'Nickademus'),
+    'ingrath': (15620, 'Ingrath'),
+    'rahm': (15630, 'Rahm'),
+    'rengar': (15640, 'Rengar'),
+    'master_of_locks': (15650, 'MasterOfLocks'),
+    'talisman_assassin': (15660, 'TalismanAssassin'),
+    'talisman_bishop': (15670, 'TalismanBishop'),
+    'talisman_mystic': (14380, 'TalismanMystic'),
+    'talisman_warrior': (14390, 'TalismanWarrior'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
@@ -403,6 +429,14 @@ FLIPS = {
     'histachii': 14210,
     'talonite_priest': 14230,
     'beodaewn_werewolf': 14260,
+    # Chapter 2 first 8 (queen remorhaz is a unique boss, no flip)
+    'fomorian_giant': 15310,
+    'remorhaz': 15320,
+    'ice_golem': 15330,
+    'crystal_golem': 15340,
+    'doom_guard': 15350,
+    'white_abishai': 15360,
+    'polar_bear': 15370,
 }
 # Face boxes on the 1200x1384 master, set by eye: (centre x, top of head/hair/crown, bottom of chin/beard).
 # _m/_s are recropped from these (whole head + margin under the chin, like vanilla NPC_6001_m_Terjon);
