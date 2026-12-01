@@ -1057,6 +1057,14 @@ PORTRAITS.update({
     '30ilquag': 13810, '30tequag': 13820, '30ogrgar': 13830, '30ogrga2': 13830,
     '30orotas': 13840, '30orctru': 13850, '30gobmok': 13860, '30gobogr': 13870,
     '30hobgum': 13880, '30orcgot': 13890, '30oropus': 13900,
+    # batch 12: Chapter 2 named NPCs / bosses (Dragon's Eye & Western Pass)
+    'egenia': 14010, 'presio': 14020, 'cdpresio': 14020,
+    'highbapt': 14050, 'highritu': 14060, 'highsumm': 14070, 'hightort': 14080,
+    'albion': 14090, 'mwater': 14100, 'eldathh': 14110, 'eldathl': 14120,
+    'cknight': 14130, 'iquinva': 14140, 'rcopper': 14150,
+    'talodead': 14220,
+    '40bdawn': 14240, '40ilium': 14270, '40ilum2': 14270, '40ilum3': 14270,
+    '40odea': 14280, '40odea2': 14280, '40odea3': 14280, '40yurst': 14290,
 })
 # Chapter 1 generic monster aliases + batch 10B pools
 MONSTER_FAMILY['21anivil'] = 'b8_zombie'
@@ -1102,6 +1110,22 @@ MONSTER_POOLS['worg'] = ((13970, 13980), ())
 MONSTER_FAMILY.update(dict.fromkeys('30wolwor 30wolwos'.split(), 'worg'))
 MONSTER_POOLS['fire_beetle_queen'] = ((13990, 14000), ())
 MONSTER_FAMILY['30beetq'] = 'fire_beetle_queen'
+# batch 12: Chapter 2 generic enemy/NPC pools + Dragon's Eye zero-art aliases
+MONSTER_POOLS['presio_apprentice'] = ((14030, 14040), ())
+MONSTER_FAMILY['presapp'] = 'presio_apprentice'
+MONSTER_POOLS['eldathyn_m'] = ((14160, 14170), ())
+MONSTER_FAMILY['eldathyn'] = 'eldathyn_m'
+MONSTER_POOLS['eldathyn_f'] = ((14180, 14190), ())
+MONSTER_FAMILY['eldathyf'] = 'eldathyn_f'
+MONSTER_POOLS['histachii'] = ((14200, 14210), ())
+MONSTER_FAMILY['histach'] = 'histachii'
+MONSTER_POOLS['talonite_priest'] = ((14220, 14230), ())
+MONSTER_FAMILY['talonam'] = 'talonite_priest'
+MONSTER_POOLS['beodaewn_werewolf'] = ((14250, 14260), ())
+MONSTER_FAMILY['40bcultc'] = 'beodaewn_werewolf'
+MONSTER_FAMILY['presfig'] = 'targos_merc'
+MONSTER_FAMILY.update(dict.fromkeys('cdyucham higharch ohytrnd yuanmag'.split(), 'yuanti'))
+MONSTER_UPGRADED |= set('cdyucham higharch yuanmag'.split())
 
 
 def monster_portrait(resref, seed):
@@ -1120,7 +1144,7 @@ def pick_portrait(resref, gender, n):
     r = (resref or '').lower()
     if r in PORTRAITS:
         return PORTRAITS[r]
-    if r.startswith(('towniem', 'townief', 'stoolm', 'chairm', 'katown', '20pesm', '20pesf')) or r == 'geezer':
+    if r.startswith(('towniem', 'townief', 'stoolm', 'chairm', 'katown', '20pesm', '20pesf', 'cdcapv')) or r == 'geezer':
         pool = TOWNSWOMEN if (gender == 'female' or r.startswith(('townief', '20pesf'))) else TOWNSMEN
         return pool[n % len(pool)]
     return None
@@ -1228,9 +1252,11 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
     return specs
 
 
-def spawnable_pool(resref):
+def spawnable_pool(resref, gender=None):
     """Portrait pool for runtime spawns of a generic monster (upgraded pool for elite resrefs), or None."""
     r = (resref or '').lower(); fam = MONSTER_FAMILY.get(r)
+    if r.startswith('cdcapv'):
+        return list(TOWNSWOMEN if gender == 'female' else TOWNSMEN)
     if not fam:
         return None
     normal, up = MONSTER_POOLS[fam]
@@ -1344,7 +1370,7 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
         if por is not None:
             s['portrait'] = por
         else:
-            pool = spawnable_pool(r)
+            pool = spawnable_pool(r, s.get('gender'))
             if pool:
                 s['portrait_pool'] = pool
             elif s.get('family') in ORC_FAMILIES or s.get('model') == 104:
