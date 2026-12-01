@@ -26,7 +26,7 @@ cv = ie_creatures.Converter(g, ie_creatures.ToEEIndex(toeedata.ToEEData(TOEE)))
 try:
     from ie_portraits import KEG_ID as keg_id
 except Exception:
-    keg_id = 14010
+    keg_id = 15400
 actors = ieformats.Are(g.read('AR1001', 'are')).actors
 kegs = []
 for actor in actors:

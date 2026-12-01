@@ -3,7 +3,7 @@
 Ids are 9900+ in steps of 10 (batches 2-5 run past 9999: 10000-10394, flips 10310+; batch 6 10400-10694, flips 10700-10974; batch 7 11000-11244, flip 11500-11504) (Co8 uses 9000-9754). Per id: +0 _b 130x150, +1 _m 42x37, +2 _s 53x47, +3 _s_grey, +4 _m_grey,
 the vanilla NPC layout (vanilla leaves +0 empty for NPCs; we put the big portrait there like the PC entries do).
 Sources: art/portraits/<key>/ie_<key>_{big,m,s}.png (see /workspace/portrait-commission specs).
-The keg portrait (id 14010) is not committed: it is generated at convert/build time from the
+The keg portrait (id 15400) is not committed: it is generated at convert/build time from the
 user's IWD2 keg BAM (standing frame) or, if that is missing, the ToEE barrel texture (mesh 11013).
 """
 import os, re, sys
@@ -440,7 +440,9 @@ TOP_PAD, CHIN_PAD = 0.06, 0.14   # fraction of head height above the top / below
 SIZES = {'b': (130, 150), 'm': (42, 37), 's': (53, 47)}
 # Family portrait for IWD2 kegs (including Killer Mimic, Super Keg, Keg of Blasting, Smug-Looking Barrel).
 # Generated at build time; not in ART_IDS so no committed IE/ToEE art lives in the repo.
-KEG_ID, KEG_NAME = 14010, 'Keg'
+# 14010-14650 (and flips 15100-15370) are reserved for the Chapter 2 commission;
+# 14000 is already the fire-beetle-queen flip. The keg is convert-time art, not in that set.
+KEG_ID, KEG_NAME = 15400, 'Keg'
 KEG_BAMS = ('keg02', 'keg01', 'keg03')   # standing cycle-0 frame; same prop, slightly different rips
 
 
