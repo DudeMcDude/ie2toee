@@ -1065,6 +1065,9 @@ PORTRAITS.update({
     'talodead': 14220,
     '40bdawn': 14240, '40ilium': 14270, '40ilum2': 14270, '40ilum3': 14270,
     '40odea': 14280, '40odea2': 14280, '40odea3': 14280, '40yurst': 14290,
+    '40druidm': 14300, '40druidf': 14310, '40rangrm': 14320, '40rangrf': 14330,
+    '40rangrc': 14340, '41clerim': 14350, '41rclerm': 14350, '41clerif': 14360,
+    '41rclerf': 14360, '41priesm': 14370, '41rpriem': 14370,
 })
 # Chapter 1 generic monster aliases + batch 10B pools
 MONSTER_FAMILY['21anivil'] = 'b8_zombie'

@@ -269,6 +269,15 @@ ART_IDS = {
     'illium': (14270, 'Illium'),
     'odea': (14280, 'Odea'),
     'yurst': (14290, 'Yurst'),
+    # Chapter 2, section 5a: Western Pass and Ice Temple Aurilites.
+    'aurilite_druid_m': (14300, 'AuriliteDruidM'),
+    'aurilite_druid_f': (14310, 'AuriliteDruidF'),
+    'aurilite_ranger_m': (14320, 'AuriliteRangerM'),
+    'aurilite_ranger_f': (14330, 'AuriliteRangerF'),
+    'aurilite_ranger_commander': (14340, 'AuriliteRangerCommander'),
+    'aurilite_frosttouch_m': (14350, 'AuriliteFrosttouchM'),
+    'aurilite_frosttouch_f': (14360, 'AuriliteFrosttouchF'),
+    'aurilite_postulant_m': (14370, 'AurilitePostulantM'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
