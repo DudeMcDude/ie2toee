@@ -260,6 +260,30 @@ ART_IDS = {
     '00welp': (13950, 'BarghestWhelp'),
     '30wolwor': (13970, 'Worg'),
     '30beetq': (13990, 'FireBeetleQueen'),
+    # batch 12: Chapter 2 (IWD Dragon's Eye AR4001-AR4005 & IWD2 Western Pass AR4000)
+    'egenia': (14010, 'Egenia'),
+    'presio': (14020, 'Presio'),
+    'presio_apprentice': (14030, 'PresioApprentice'),
+    'high_baptist': (14050, 'HighBaptist'),
+    'high_ritualist': (14060, 'HighRitualist'),
+    'high_summoner': (14070, 'HighSummoner'),
+    'high_torturer': (14080, 'HighTorturer'),
+    'albion': (14090, 'Albion'),
+    'marchon': (14100, 'Marchon'),
+    'sharra': (14110, 'Sharra'),
+    'geelo': (14120, 'Geelo'),
+    'cristiana_knight': (14130, 'CristianaKnight'),
+    'iholikan': (14140, 'Iholikan'),
+    'reise_coppersky': (14150, 'ReiseCoppersky'),
+    'eldathyn_m': (14160, 'EldathynM'),
+    'eldathyn_f': (14180, 'EldathynF'),
+    'histachii': (14200, 'Histachii'),
+    'talonite_priest': (14220, 'TalonitePriest'),
+    'beodaewn': (14240, 'Beodaewn'),
+    'beodaewn_werewolf': (14250, 'BeodaewnWerewolf'),
+    'illium': (14270, 'Illium'),
+    'odea': (14280, 'Odea'),
+    'yurst': (14290, 'Yurst'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
@@ -377,6 +401,13 @@ FLIPS = {
     '00welp': 13960,
     '30wolwor': 13980,
     '30beetq': 14000,
+    # batch 12: Chapter 2 generic pool flips
+    'presio_apprentice': 14040,
+    'eldathyn_m': 14170,
+    'eldathyn_f': 14190,
+    'histachii': 14210,
+    'talonite_priest': 14230,
+    'beodaewn_werewolf': 14260,
 }
 # Face boxes on the 1200x1384 master, set by eye: (centre x, top of head/hair/crown, bottom of chin/beard).
 # _m/_s are recropped from these (whole head + margin under the chin, like vanilla NPC_6001_m_Terjon);
@@ -489,6 +520,11 @@ def build(out_dir, vanilla_mes=None):
     """Write the TGAs and a portraits.mes (vanilla entries + ours) into out_dir (= data/art/interface/portraits)."""
     os.makedirs(out_dir, exist_ok=True)
     mes = dict(vanilla_mes or {})
+    # Co8 premade PCs can be present in a save opened on a stock installation.
+    # Keep original art when available and provide all sizes on a clean build.
+    for saved, stock in ((670, 520), (760, 1030), (2060, 2040)):
+        if not any(saved + i in mes for i in range(5)) and all(mes.get(stock + i) for i in range(5)):
+            mes.update((saved + i, mes[stock + i]) for i in range(5))
     for key, (base, name) in ART_IDS.items():
         src = os.path.join(ART, key, 'ie_%s_%s.png')
         if not os.path.isfile(src % (key, 'big')):

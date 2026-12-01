@@ -74,6 +74,10 @@ def mark_targos_combatant(o, data, guid):
 def finalize_critter(o, d, F):
     import ie_critters
     s = d['spec']
+    # Saved sectors can retain an actor's portrait from an older conversion.
+    portrait = s.get('portrait')
+    if portrait and o.obj_get_int(obj_f_critter_portrait) != portrait:
+        o.obj_set_int(obj_f_critter_portrait, portrait)
     mark = F['npc_pad_i_3']
     first = o.obj_get_int(mark) != STAMP
     if first:
