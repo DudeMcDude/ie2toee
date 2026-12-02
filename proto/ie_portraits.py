@@ -284,6 +284,9 @@ ART_IDS = {
     'illium': (14270, 'Illium'),
     'odea': (14280, 'Odea'),
     'yurst': (14290, 'Yurst'),
+    'yxunomei_girl': (15680, 'YxunomeiGirl'),
+    'undead_lieutenant': (15690, 'UndeadLieutenant'),
+    'kuldahar_cow': (15700, 'KuldaharCow'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {

@@ -733,7 +733,7 @@ PORTRAITS = {
     'churin': 6610, 'barkeep': 7620,
     # commissioned art (ie_portraits.py, ids 9900+); these replace the vanilla stand-ins above
     'hroth': 9900, 'hroth1': 9900, 'everard': 9910, 'everard2': 9910, 'arundel': 9920, 'arundel1': 9920,
-    'poquelin': 9930, 'belhif': 9940, 'yxungirl': 9950, 'kress': 9960, 'conlan': 9970,
+    'poquelin': 9930, 'belhif': 9940, 'tanarri': 9950, 'kress': 9960, 'conlan': 9970,
 }
 PORTRAIT_TODO = ()   # batch 4 covered the children and the squirrel
 ORC_PORTRAITS = (6470, 6480)   # ToEE's half-orc NPCs Pintark (14207) and Tuelk (14206)
@@ -918,6 +918,9 @@ PORTRAITS.update({
     '30orotas': 13840, '30orctru': 13850, '30gobmok': 13860, '30gobogr': 13870,
     '30hobgum': 13880, '30orcgot': 13890, '30oropus': 13900,
     # batch 12: Chapter 2 named NPCs / bosses (Dragon's Eye & Western Pass)
+    'yxungirl': 15680,
+    'undeadlt': 15690,
+    'cow': 15700,
     'egenia': 14010, 'presio': 14020, 'cdpresio': 14020,
     'highbapt': 14050, 'highritu': 14060, 'highsumm': 14070, 'hightort': 14080,
     'albion': 14090, 'mwater': 14100, 'eldathh': 14110, 'eldathl': 14120,
