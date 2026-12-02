@@ -497,6 +497,8 @@ def convert(a, stage):
              for ar in [AREA] + sorted(interiors)), []) +
         sum((['--store', st] for st in stores), []) + tpa)
     run('dialog skin', ['ie_dialog_skin.py', ie, os.path.join(w, 'skin'), '--skin', skin, '--default', skin])
+    run('minor NPC dialogue portraits', ['ie_minor_portraits.py', ie, w, os.path.join(cre, "dialogue", "report.json"),
+                                        os.path.join(os.path.join(w, "skin"), 'modules', 'ToEE')])
     bake = os.path.join(w, 'bake')
     run('bake', ['ie_bake.py', 'bake', '--area', AREA, '--flavour', F, '--specs', os.path.join(cre, 'ie_creatures_%s.py' % a1)] + shops(os.path.join(cre, 'ie_creatures_%s.py' % a1), AREA) + [
                  '--items', os.path.join(w, 'items', 'ie_itemmap.py'), '--doors', os.path.join(w, 'ie_doors_%s.py' % a1),
