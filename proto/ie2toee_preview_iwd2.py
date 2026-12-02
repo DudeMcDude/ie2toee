@@ -276,6 +276,8 @@ def convert(a, stage):
     # install's GUI (classic: GUIW.CHU message window; EE: ui.menu/bgee.lua gamelog), default for every conversation
     sk = os.path.join(w, 'skin')
     run('dialog skin', ['ie_dialog_skin.py', ie, sk, '--skin', skin, '--default', skin])
+    run('minor NPC dialogue portraits', ['ie_minor_portraits.py', ie, w, os.path.join(dlg, "report.json"),
+                                        os.path.join(sk, 'modules', 'ToEE')])
     print('== assemble', flush=True)
     mov = os.path.join(w, 'movies')   # IWD2's .mve are Bink 1 already: a plain copy (ie_movies.py)
     run_soft('movies', ['ie_movies.py', 'convert', '--game', ie, '--toee', toee, '--out', mov, '--reuse-from', os.path.join(out, 'work', 'movies'), '--flavour', 'IWD2'])
