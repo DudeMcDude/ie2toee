@@ -304,6 +304,14 @@ ART_IDS = {
     'talisman_bishop': (15670, 'TalismanBishop'),
     'talisman_mystic': (14380, 'TalismanMystic'),
     'talisman_warrior': (14390, 'TalismanWarrior'),
+    'goublika': (15710, 'Goublika'),
+    'thagro': (15720, 'Thagro'),
+    'caged_fury': (15730, 'CagedFury'),
+    'kuldahar_painting': (15740, 'KuldaharPainting'),
+    'ice_stair_lever': (15750, 'IceStairLever'),
+    'ice_temple_deer': (15760, 'IceTempleDeer'),
+    'barbarian_shaman': (15770, 'BarbarianShaman'),
+    'aurilite_soarsman': (15780, 'AuriliteSoarsman'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
@@ -506,7 +514,6 @@ FACE = {
     'gable': (610, 120, 620),
     'kadence': (615, 150, 680),
     'niles': (615, 90, 650),
-    'honest_jon': (590, 180, 700),
     'tabard_mooncalf': (560, 120, 650),
     'drill_sergeant': (615, 150, 720),
 }
