@@ -506,7 +506,7 @@ FACE = {
     'gable': (610, 120, 620),
     'kadence': (615, 150, 680),
     'niles': (615, 90, 650),
-    'honest_jon': (494, 121, 880),
+    'honest_jon': (590, 180, 700),
     'tabard_mooncalf': (560, 120, 650),
     'drill_sergeant': (615, 150, 720),
 }
