@@ -1131,6 +1131,39 @@ PORTRAITS.update({
     '41mystic': 14380,
     '41warrio': 14390,
 })
+# Chapter 2 batch 3: generic pools (flips for variety)
+MONSTER_POOLS['beodaewn_follower'] = ((14530, 15270), ())
+MONSTER_FAMILY['40bdcult'] = 'beodaewn_follower'
+MONSTER_POOLS['aerial_servant'] = ((14660, 14800), ())
+MONSTER_FAMILY['00saserv'] = 'aerial_servant'
+MONSTER_POOLS['bone_scavenger'] = ((14670, 14810), ())
+MONSTER_FAMILY.update(dict.fromkeys('00sbsc 41sbsc'.split(), 'bone_scavenger'))
+MONSTER_POOLS['creeping_doom'] = ((14680, 14820), ())
+MONSTER_FAMILY['00scrd'] = 'creeping_doom'
+# cyclops art is registered (14690/14830) but IWD1 cyclops/eecyc1/mcyc stay
+# unmapped here: the IWD Chapter 1 line already uses unique id 11380 for them.
+MONSTER_POOLS['djinni'] = ((14700, 14840), ())
+MONSTER_FAMILY['00sdji'] = 'djinni'   # not 41ondabo (named Ondabo, 14300)
+MONSTER_POOLS['efreeti'] = ((14710, 14850), ())
+MONSTER_FAMILY.update(dict.fromkeys('00sefret 41sefret 61efreet 61refree 61defree 61xefree'.split(), 'efreeti'))
+MONSTER_POOLS['gelugon'] = ((14720, 14860), ())
+MONSTER_FAMILY.update(dict.fromkeys('00spitfi 41pfiend'.split(), 'gelugon'))
+MONSTER_POOLS['glabrezu'] = ((14730, 14870), ())
+MONSTER_FAMILY.update(dict.fromkeys(
+    '00sglb 00sdglb 00ssglb 00sshglb 41sglb 41ssglb 41sdglb 41sshglb '
+    '41glabre 65glab 63glabs1 63glabsl 63glabsr 63glabs2 63glbxp'.split(), 'glabrezu'))
+MONSTER_POOLS['greater_feyr'] = ((14740, 14880), ())
+MONSTER_FAMILY.update(dict.fromkeys('00sdhrp 00sgfyr 00sshhrp 00sshrp'.split(), 'greater_feyr'))
+MONSTER_POOLS['panther'] = ((14750, 14890), ())
+MONSTER_FAMILY['00spnt'] = 'panther'
+MONSTER_POOLS['red_abishai'] = ((14760, 14900), ())
+MONSTER_FAMILY.update(dict.fromkeys(
+    '00sraba 00sdraba 00sshrab 00ssraba 41sraba 41sdraba 41ssraba 41sshrab '
+    '63abash 41rabish'.split(), 'red_abishai'))  # not 00sabisw / 41abishw (white)
+MONSTER_POOLS['shambling_mound'] = ((14770, 14910), ())
+MONSTER_FAMILY.update(dict.fromkeys('00sshm 51sha'.split(), 'shambling_mound'))
+MONSTER_POOLS['spotted_lion'] = ((14780, 14920), ())
+MONSTER_FAMILY.update(dict.fromkeys('00sslon 41sslon'.split(), 'spotted_lion'))
 
 
 def monster_portrait(resref, seed):

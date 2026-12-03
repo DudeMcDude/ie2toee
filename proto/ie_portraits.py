@@ -271,6 +271,23 @@ ART_IDS = {
     'talisman_bishop': (14370, 'TalismanBishop'),
     'talisman_mystic': (14380, 'TalismanMystic'),
     'talisman_warrior': (14390, 'TalismanWarrior'),
+    # Chapter 2 batch 3: beodaewn_follower is spec #53; the other 13 are extra
+    # generic monsters (not the #40-56 Aurilite/soldier pools). IDs 14660-14780
+    # and flips 14800-14920 sit in the free 14660-15090 block. Keg stays 15400.
+    'beodaewn_follower': (14530, 'BeodaewnFollower'),
+    'aerial_servant': (14660, 'AerialServant'),
+    'bone_scavenger': (14670, 'BoneScavenger'),
+    'creeping_doom': (14680, 'CreepingDoom'),
+    'cyclops': (14690, 'Cyclops'),
+    'djinni': (14700, 'Djinni'),
+    'efreeti': (14710, 'Efreeti'),
+    'gelugon': (14720, 'Gelugon'),
+    'glabrezu': (14730, 'Glabrezu'),
+    'greater_feyr': (14740, 'GreaterFeyr'),
+    'panther': (14750, 'Panther'),
+    'red_abishai': (14760, 'RedAbishai'),
+    'shambling_mound': (14770, 'ShamblingMound'),
+    'spotted_lion': (14780, 'SpottedLion'),
 }
 
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
@@ -398,6 +415,21 @@ FLIPS = {
     'doom_guard': 15350,
     'white_abishai': 15360,
     'polar_bear': 15370,
+    # Chapter 2 batch 3 generics
+    'beodaewn_follower': 15270,
+    'aerial_servant': 14800,
+    'bone_scavenger': 14810,
+    'creeping_doom': 14820,
+    'cyclops': 14830,
+    'djinni': 14840,
+    'efreeti': 14850,
+    'gelugon': 14860,
+    'glabrezu': 14870,
+    'greater_feyr': 14880,
+    'panther': 14890,
+    'red_abishai': 14900,
+    'shambling_mound': 14910,
+    'spotted_lion': 14920,
 }
 
 # Face boxes on the 1200x1384 master, set by eye: (centre x, top of head/hair/crown, bottom of chin/beard).
