@@ -7,7 +7,7 @@ The keg portrait (id 15400) is not committed: it is generated at convert/build t
 user's IWD2 keg BAM (standing frame) or, if that is missing, the ToEE barrel texture (mesh 11013).
 """
 import os, re, sys
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(os.path.dirname(HERE), 'art', 'portraits')
@@ -503,6 +503,46 @@ FACE = {
     'honest_jon': (590, 180, 700),
     'tabard_mooncalf': (560, 120, 650),
     'drill_sergeant': (615, 150, 720),
+    # Chapter 2: boxes set by eye on the 1200x1384 master so _m/_s keep the whole
+    # head (horns, hair, crown, ears, skull-top) in frame, face centred.
+    'fomorian_giant': (640, 110, 600),
+    'remorhaz': (580, 0, 500),
+    'queen_remorhaz': (560, 0, 520),
+    'ice_golem': (600, 80, 560),
+    'crystal_golem': (620, 90, 540),
+    'doom_guard': (600, 70, 540),
+    'white_abishai': (680, 50, 530),
+    'polar_bear': (560, 40, 620),
+    'zack': (650, 50, 530),
+    'aocha': (620, 150, 640),
+    'cathin': (600, 90, 530),
+    'lysara': (600, 70, 510),
+    'oria': (640, 70, 530),
+    'xhaan': (610, 80, 550),
+    'ondabo': (630, 50, 520),
+    'nickademus': (600, 90, 640),
+    'ingrath': (650, 110, 600),
+    'rahm': (600, 80, 580),
+    'rengar': (600, 60, 500),
+    'master_of_locks': (700, 90, 630),
+    'talisman_assassin': (680, 90, 620),
+    'talisman_bishop': (640, 80, 560),
+    'talisman_mystic': (650, 70, 550),
+    'talisman_warrior': (640, 180, 630),
+    'aerial_servant': (580, 16, 500),
+    'beodaewn_follower': (610, 90, 560),
+    'bone_scavenger': (680, 40, 550),
+    'creeping_doom': (580, 220, 780),
+    'cyclops': (700, 70, 600),
+    'djinni': (580, 40, 640),
+    'efreeti': (580, 110, 550),
+    'gelugon': (560, 16, 560),
+    'glabrezu': (540, 110, 600),
+    'greater_feyr': (590, 90, 600),
+    'panther': (560, 0, 580),
+    'red_abishai': (540, 90, 570),
+    'shambling_mound': (570, 140, 680),
+    'spotted_lion': (600, 50, 680),
 }
 TOP_PAD, CHIN_PAD = 0.06, 0.14   # fraction of head height above the top / below the chin
 SIZES = {'b': (130, 150), 'm': (42, 37), 's': (53, 47)}
@@ -514,20 +554,49 @@ KEG_ID, KEG_NAME = 15400, 'Keg'
 KEG_BAMS = ('keg02', 'keg01', 'keg03')   # standing cycle-0 frame; same prop, slightly different rips
 
 
-def face_crop(master, box, size):
-    """Crop master to size's aspect around box = (cx, top, chin), whole head in frame, then downscale."""
-    cx, top, chin = box; h = chin - top
-    y0 = top - TOP_PAD * h; ch = h * (1 + TOP_PAD + CHIN_PAD); cw = ch * size[0] / size[1]
-    x0 = min(max(cx - cw / 2, 0), master.width - cw); y0 = min(max(y0, 0), master.height - ch)
-    return master.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize(size, Image.LANCZOS)
+def face_crop(master, box, size, sharpen=True):
+    """Crop master to size's aspect around box = (cx, top, chin), whole head in frame, then downscale.
+
+    If the desired crop is larger than the master, shrink it (keep aspect) before clamping
+    so the face stays as centred as the canvas allows. Tiny sizes get a light unsharp mask.
+    """
+    cx, top, chin = box
+    h = max(8, chin - top)
+    y0 = top - TOP_PAD * h
+    ch = h * (1 + TOP_PAD + CHIN_PAD)
+    cw = ch * size[0] / size[1]
+    if cw > master.width:
+        s = master.width / float(cw)
+        cw, ch = cw * s, ch * s
+    if ch > master.height:
+        s = master.height / float(ch)
+        cw, ch = cw * s, ch * s
+    x0 = min(max(cx - cw / 2, 0), master.width - cw)
+    y0 = min(max(y0, 0), master.height - ch)
+    im = master.crop((int(round(x0)), int(round(y0)), int(round(x0 + cw)), int(round(y0 + ch))))
+    im = im.resize(size, Image.LANCZOS)
+    if sharpen:
+        pct = 90 if min(size) <= 42 else 80
+        im = im.filter(ImageFilter.UnsharpMask(radius=1.0, percent=pct, threshold=2))
+    return im
 
 
-def recrop(key):
-    """Rewrite art/portraits/<key>/ie_<key>_{m,s}.png from the master (masters live outside the repo: MASTERS dir)."""
+def recrop(key, sizes=('m', 's')):
+    """Rewrite art/portraits/<key>/ie_<key>_{b,m,s}.png from the master (masters live outside the repo).
+
+    _m/_s use FACE[key]. _b is a Lanczos downscale of the full master (already head-and-shoulders)
+    plus a lighter unsharp mask. Pass sizes=('b','m','s') to also refresh the big portrait.
+    """
     src = os.path.join(MASTERS, 'ie_%s' % key, 'ie_%s_master.png' % key)
     m = Image.open(src).convert('RGB')
-    for k in ('m', 's'):
-        face_crop(m, FACE[key], SIZES[k]).save(os.path.join(ART, key, 'ie_%s_%s.png' % (key, k)))
+    for k in sizes:
+        dest = os.path.join(ART, key, 'ie_%s_%s.png' % (key, k))
+        if k == 'b':
+            im = m.resize(SIZES['b'], Image.LANCZOS)
+            im = im.filter(ImageFilter.UnsharpMask(radius=1.0, percent=40, threshold=2))
+            im.save(dest)
+        else:
+            face_crop(m, FACE[key], SIZES[k]).save(dest)
 
 
 def grey(im):
