@@ -266,6 +266,7 @@ ART_IDS = {
     'talonite_priest': (14220, 'TalonitePriest'),
     'beodaewn': (14240, 'Beodaewn'),
     'beodaewn_werewolf': (14250, 'BeodaewnWerewolf'),
+    'beodaewn_follower': (14530, 'BeodaewnFollower'),
     'illium': (14270, 'Illium'),
     'odea': (14280, 'Odea'),
     'yurst': (14290, 'Yurst'),
@@ -451,6 +452,7 @@ FLIPS = {
     'histachii': 14210,
     'talonite_priest': 14230,
     'beodaewn_werewolf': 14260,
+    'beodaewn_follower': 15270,
     # Chapter 2 first 8 (queen remorhaz is a unique boss, no flip)
     'fomorian_giant': 15310,
     'remorhaz': 15320,
@@ -544,6 +546,7 @@ FACE = {
     'niles': (615, 90, 650),
     'tabard_mooncalf': (560, 120, 650),
     'drill_sergeant': (615, 150, 720),
+    'beodaewn_follower': (610, 90, 560),
 }
 TOP_PAD, CHIN_PAD = 0.06, 0.14   # fraction of head height above the top / below the chin
 SIZES = {'b': (130, 150), 'm': (42, 37), 's': (53, 47)}
