@@ -498,12 +498,104 @@ def face_crop(master, box, size):
     return master.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize(size, Image.LANCZOS)
 
 
+# Medium framing on the 130 x 150 reference: (horizontal center, top, bottom).
+# None retains the entire painting with its original proportions.
+MEDIUM_FRAMING = {
+    '00welp': (69, 9, 126),
+    '20borarc': (68, 9, 127),
+    '20orcchf': (68, 1, 116),
+    '30beetq': (66, 15, 139),
+    '30oty': (65, 11, 145),
+    '30wolwor': (65, 7, 125),
+    'albion': (67, 3, 100),
+    'apsel': (66, 8, 89),
+    'arundel': (64, 6, 145),
+    'belhifet': (65, 3, 111),
+    'beodaewn_werewolf': (62, 0, 113),
+    'boss_goblin_marshal': (68, 2, 127),
+    'boss_white_wyrm': (68, 0, 132),
+    'eboy2': (63, 6, 112),
+    'eh_scrimshaw_apprentice': (68, 6, 75),
+    'eldathyn_f': (62, 5, 105),
+    'elisia': (78, 9, 89),
+    'elytharra': (64, 4, 92),
+    'fisherwoman': (66, 4, 108),
+    'frost_giant': (65, 0, 145),
+    'frost_giant_varB': (66, 0, 146),
+    'goblin_elite': (65, 7, 117),
+    'grisella': (65, 10, 81),
+    'high_ritualist': (67, 7, 128),
+    'high_summoner': (70, 5, 113),
+    'histachii': (72, 8, 107),
+    'ice_troll': (76, 10, 123),
+    'iholikan': (64, 5, 110),
+    'illium': (68, 4, 104),
+    'kuldahar_cow': (64, 7, 119),
+    'lizardman_elite': (64, 0, 117),
+    'merchant_stout': (65, 7, 102),
+    'mon_harpy': (69, 12, 118),
+    'mon_minotaur': (65, 1, 121),
+    'mon_mummy_varB': (67, 13, 111),
+    'mon_shadow_varB': (68, 12, 109),
+    'mon_winter_wolf_snow': (65, 8, 126),
+    'mon_wolf_snow': (65, 14, 133),
+    'mon_yuanti_varB': (65, 10, 112),
+    'oldjed': (67, 5, 95),
+    'pool_dockworker': (65, 7, 76),
+    'pool_dockworker_f': (62, 6, 84),
+    'pool_fisher_young': (64, 7, 82),
+    'pool_fishwife': (67, 10, 85),
+    'pool_kul_elder_m': (65, 5, 126),
+    'pool_merchant_far': (64, 5, 82),
+    'pool_sage': (64, 4, 86),
+    'pool_tempus_priest': (66, 6, 87),
+    'pool_tempus_priestess': (63, 6, 84),
+    'snow_troll_elite': (65, 0, 119),
+    'talonite_priest': (70, 5, 111),
+    'undead_lieutenant': (65, 4, 122),
+    'urbek': (68, 12, 146),
+    'winter_wolf': (66, 2, 147),
+    'wyvern': (75, 1, 110),
+    'yxunomei_girl': (67, 3, 97),
+}
+
+
+def medium_crop(image, framing):
+    """Frame the medium icon using coordinates on the 130 x 150 large portrait."""
+    width, height = SIZES['m']
+    if framing is None:
+        box = (0, 0, image.width, image.height)
+    else:
+        center, top, bottom = framing
+        crop_width = min(130.0, (bottom - top) * width / height)
+        left = max(0.0, min(center - crop_width / 2, 130 - crop_width))
+        box = (left * image.width / 130, top * image.height / 150,
+               (left + crop_width) * image.width / 130, bottom * image.height / 150)
+    scale = min(width / (box[2] - box[0]), height / (box[3] - box[1]))
+    size = (round((box[2] - box[0]) * scale), round((box[3] - box[1]) * scale))
+    framed = image.resize(size, Image.LANCZOS, box=box)
+    if size == (width, height):
+        return framed
+    canvas = Image.new('RGBA', (width, height))
+    canvas.paste(framed, ((width - size[0]) // 2, (height - size[1]) // 2))
+    return canvas
+
+
 def recrop(key):
-    """Rewrite art/portraits/<key>/ie_<key>_{m,s}.png from the master (masters live outside the repo: MASTERS dir)."""
-    src = os.path.join(MASTERS, 'ie_%s' % key, 'ie_%s_master.png' % key)
-    m = Image.open(src).convert('RGB')
-    for k in ('m', 's'):
-        face_crop(m, FACE[key], SIZES[k]).save(os.path.join(ART, key, 'ie_%s_%s.png' % (key, k)))
+    """Rebuild the authored medium crop and any existing small face crop."""
+    template = os.path.join(ART, key, 'ie_%s_%%s.png' % key)
+    master = os.path.join(MASTERS, 'ie_%s' % key, 'ie_%s_master.png' % key)
+    # Small face coordinates refer to the 1200 x 1384 master.
+    source = master if key in FACE or os.path.isfile(master) else template % 'big'
+    with Image.open(source) as portrait:
+        image = portrait.convert('RGB')
+    if key in MEDIUM_FRAMING:
+        medium = medium_crop(image, MEDIUM_FRAMING[key])
+    else:
+        medium = face_crop(image, FACE[key], SIZES['m'])
+    medium.save(template % 'm')
+    if key in FACE:
+        face_crop(image, FACE[key], SIZES['s']).save(template % 's')
 
 
 def grey(im):
