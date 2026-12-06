@@ -68,7 +68,8 @@ def numbered_exits(areas):
             if jp is None:
                 jp = JP_BASE + n
                 n += 1
-            tile = route.get('anchor') or icon_tile(route['poly'])
+            # Keep the static object order for older sector saves.
+            tile = route.get('legacy_anchor') or route.get('anchor') or icon_tile(route['poly'])
             yield area, route, jp, tile
 
 

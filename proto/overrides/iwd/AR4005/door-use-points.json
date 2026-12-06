@@ -1,0 +1,4 @@
+{
+  "description": "Use the original interaction points for the two long doors whose converted portals land away from the corridor crossings.",
+  "doors": ["AR4005Door8", "AR4005Door10"]
+}

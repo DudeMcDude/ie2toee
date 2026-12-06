@@ -157,7 +157,12 @@ class Gen(object):
     def trigger(self, call):
         name, sig = self._canon('T', call.name)
         self._note_var(call, 'T')
-        e = 'T.%s(%s)' % (PY_RENAME.get(name, name), ', '.join(['c'] + self._args(call, sig)))
+        args = self._args(call, sig)
+        if name.lower() == 'attackedby' and args and args[0] in ('F(c, EA=2)', 'F(c, EA=30)'):
+            # Evaluate party allegiance against the attacker, not whichever
+            # party member the ordinary object filter would select.
+            args = ['style=%s' % style for style in args[1:2]] + ['party_only=True']
+        e = 'T.%s(%s)' % (PY_RENAME.get(name, name), ', '.join(['c'] + args))
         return ('not ' + e) if call.neg else e
 
     def condition(self, calls):

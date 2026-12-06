@@ -17,6 +17,11 @@ sys.modules['ie_creatures_ar1015'] = m
 m = types.ModuleType('ie_creatures_ar1000')
 m.CREATURES = [{'actor': 'Goblin Archer 1', 'ident': 'goblinarcher1'}, {'actor': 'Townsperson', 'ident': 'townsperson_8'}]
 sys.modules['ie_creatures_ar1000'] = m
+m = types.ModuleType('ie_creatures_ar4002')
+m.CREATURES = [{'actor': name, 'ident': 'temple_actor_%d' % i, 'shared_death_var': 'TALONITE'}
+               for i, name in enumerate(['Priest %d' % n for n in range(4)] +
+                                        ['Troll %d' % n for n in range(6)])]
+sys.modules['ie_creatures_ar4002'] = m
 import ie_runtime as rt
 from ie_runtime import T
 
@@ -46,6 +51,13 @@ rt.event('goblinarcher1', 'Die')
 check('ARE actor name with spaces: SPRITE_IS_DEAD"Goblin Archer 1"', T.Global(c, 'SPRITE_IS_DEADGoblinArcher1', 'GLOBAL', 1))
 check('script name: ident -> ARE actor name', rt.script_name('townsperson_8', 'AR1000') == 'Townsperson')
 check('script name: spawn copy veira#2 -> veira', rt.script_name('veira#2') == 'veira')
+for spec in sys.modules['ie_creatures_ar4002'].CREATURES:
+    rt.bind(object(), spec['ident'], 'AR4002')
+    rt.event(spec['ident'], 'Die')
+check('Egenia can recognize four priests and six temple trolls',
+      T.Global(c, 'SPRITE_IS_DEADTalonite', 'GLOBAL', 10) and T.Global(c, 'SPRITE_IS_DEADTroll5', 'GLOBAL', 1))
+rt.death_vars('Named Actor', 'namedactor')
+check('identical individual and shared death names count once', T.Global(c, 'SPRITE_IS_DEADNamedActor', 'GLOBAL', 1))
 
 rt.death_vars('Pomab'); rt.death_vars('Pomab')
 check('death_vars counts (IE increments SPRITE_IS_DEAD)', T.Global(c, 'SPRITE_IS_DEADPomab', 'GLOBAL', 2))

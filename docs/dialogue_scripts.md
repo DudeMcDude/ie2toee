@@ -84,6 +84,22 @@ If the files are in a folder that isn't mounted yet at discovery (e.g. loose `mo
   `N(c, "scriptname")`, and `F(c, EA=...)` filters (only EA is honoured so far). Compiled BCS objects store the
   identifier chain innermost-first; the parser flips it to the text order.
 
+### Allegiance and combat
+
+`Enemy()` and `ChangeEnemyAlly(..., ENEMY)` set the source EA, faction, and
+Temple+ KOS state. Area-wide team flags can update these even across locked
+doors. Let target detection happen separately. Use the source's explicit
+`Attack()` to order an attack. Temple+'s Python attack call against a party
+member provokes the NPC against the player-controlled party, so calling it
+from an allegiance action can give a blocked actor a party target.
+
+When a hostile creature is summoned during combat, a forced attack requires a
+party target the summon can see. Otherwise the summon can acquire a target
+through normal AI. On a fresh visit, exercise closed-door and open-door
+encounters separately. Log the actor's EA, KOS, target, and initiative entry.
+Use an older save as a separate check because it can already contain a target.
+See [map alert distances](map-alerts.md) for the engine searches involved.
+
 ### Variables, timers
 
 * GLOBAL, LOCALS (per IE identity), `<AREA>` and `MYAREA` variables (and timers) live in one dict,

@@ -64,7 +64,8 @@ def mark_targos_combatant(o, data, guid):
     # The other Caballus actors stage cutscenes. Only the wave 6 actor fights.
     if spec.get('resref', '').lower() in _siege_defenders:
         import ie_runtime as rt
-        if rt.targos_guard is not None and not o.faction_has(rt.targos_guard.FACTION):
+        if (rt.targos_guard is not None and not o.npc_flags_get() & ONF_KOS
+                and not o.faction_has(rt.targos_guard.FACTION)):
             o.faction_add(rt.targos_guard.FACTION)
         o.condition_add("IE Palisade Defender")
     elif _siege_raider.match(spec.get('actor', '')) and not o.d20_query("Dies at Zero HP"):
@@ -74,12 +75,21 @@ def mark_targos_combatant(o, data, guid):
 def finalize_critter(o, d, F):
     import ie_critters
     s = d['spec']
+    # Old saved sectors may carry the flag from the IE minimum-HP conversion.
+    if s.get('native_troll_regeneration') and o.object_flags_get() & OF_INVULNERABLE:
+        o.object_flag_unset(OF_INVULNERABLE)
     # Saved sectors can retain an actor's portrait from an older conversion.
     portrait = s.get('portrait')
     if portrait and o.obj_get_int(obj_f_critter_portrait) != portrait:
         o.obj_set_int(obj_f_critter_portrait, portrait)
     mark = F['npc_pad_i_3']
     first = o.obj_get_int(mark) != STAMP
+    if 'ea' in s or 'hostility' in s:
+        import ie_allegiance
+        ie_allegiance.initialize(o, s, existing=not first)
+    if s.get('dragons_eye_captive'):
+        o.npc_flag_set(ONF_NO_ATTACK)
+        o.condition_add('IE Dragons Eye Captive')
     if first:
         ie_critters.give_gold(o, s)
         for c in s.get('conditions') or ():
@@ -179,7 +189,7 @@ def died(o, area):
         return
     try:
         import ie_runtime
-        ie_runtime.death_vars(d['spec']['actor'])
+        ie_runtime.death_vars(d['spec']['actor'], d['spec'].get('shared_death_var'))
     except Exception, e:
         _log('IE_BAKE died %s: %s' % (d['spec'].get('actor'), e))
 

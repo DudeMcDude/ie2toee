@@ -384,18 +384,26 @@ def actor_script(sid, ident, area, dlg_parts, bcs_mods):
                '    if SCRIPTS:\n        rt.tick(attachee, IDENT, AREA, SCRIPTS)\n    return RUN_DEFAULT\n')
     # AREA "" = a runtime-spawned creature (ie_spawn): ident/area per instance from rt.who (binding made at spawn)
     me = 'rt.who(attachee, IDENT, AREA)[0]' if not area else 'IDENT'
+    # These captives share a group-wide retaliation script. Entering initiative
+    # beside a lizard must not announce that a party member attacked a captive.
+    captive = 'ie_bcs_4001vil' in bcs_mods
     src.append('def san_first_heartbeat(attachee, triggerer):\n'
+               + ('    attachee.scripts[23] = %d  # san_taking_damage\n' % sid if captive else '')
                + ('    # Monster template flags can silence a creature with an original IE dialogue.\n'
                   '    if attachee.critter_flags_get() & OCF_MUTE:\n'
                   '        attachee.critter_flag_unset(OCF_MUTE)\n' if dlg_parts else '')
                + ('    rt.bind(attachee, IDENT, AREA)\n' if area else '    rt.who(attachee, IDENT, AREA)\n')
                + '    return RUN_DEFAULT\n')
-    for san, ev in (('san_dying', 'Die'), ('san_enter_combat', 'AttackedBy')):
-        src.append('def %s(attachee, triggerer):\n    rt.event(%s, %s, triggerer)\n    return RUN_DEFAULT\n'
-                   % (san, me, pystr(ev)))
+    src.append('def san_dying(attachee, triggerer):\n    rt.event(%s, "Die", triggerer)\n    return RUN_DEFAULT\n' % me)
+    attack_event = '    rt.event(%s, "AttackedBy", triggerer)\n' % me
+    if captive:
+        src.append('def san_taking_damage(attachee, triggerer):\n    if triggerer in game.party:\n    ' +
+                   attack_event + '    return RUN_DEFAULT\n')
+        attack_event = ''
+    src.append('def san_enter_combat(attachee, triggerer):\n' + attack_event + '    return RUN_DEFAULT\n')
     # each combat turn: one IE script round with engine feasibility checks (runtime/ie_combat.py); the first feasible
     # block's Spell/Attack becomes the turn's Temple+ strategy, else the converted static strategy (both end in "stop")
-    src.append('def san_start_combat(attachee, triggerer):\n    rt.event(%s, "AttackedBy", triggerer)\n' % me +
+    src.append('def san_start_combat(attachee, triggerer):\n' + attack_event +
                '    if SCRIPTS:\n        return rt.combat_round(attachee, IDENT, AREA, SCRIPTS)\n'
                '    return RUN_DEFAULT\n')
     return '\n'.join(src)

@@ -20,6 +20,7 @@ import argparse, json, math, os, shutil, struct, sys, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toeemob as T
+from runtime import ie_allegiance
 
 NS = uuid.UUID('6f1c1d1e-2b9a-5e2e-8a6f-1e2b70ee0000')     # ie2toee bake namespace (uuid5 seeds)
 
@@ -44,7 +45,7 @@ OCOF_LOCKED = 0x1      # ContainerFlag.LOCKED
 CLASS_STAT = {'barbarian': 7, 'bard': 8, 'cleric': 9, 'druid': 10, 'fighter': 11, 'monk': 12, 'paladin': 13,
               'ranger': 14, 'rogue': 15, 'sorcerer': 16, 'wizard': 17}
 WEAR_SLOT = {'helmet': 0, 'amulet': 1, 'gloves': 2, 'weapon1': 3, 'shield': 11, 'armor': 5, 'lring': 6, 'rring': 7,
-             'boots': 8, 'quiver1': 9, 'cloak': 10}
+             'boots': 8, 'quiver1': 9, 'cloak': 10, 'robe': 12, 'bracers': 13}
 SAN = {'san_dialog': 9, 'san_first_heartbeat': 10, 'san_dying': 12, 'san_enter_combat': 13, 'san_start_combat': 15,
        'san_heartbeat': 19}
 ITEM_OF = OF['FLAT'] | OF['SEE_THROUGH'] | OF['SHOOT_THROUGH'] | OF['NO_BLOCK'] | OF['INVENTORY']   # vanilla 0x1434
@@ -52,8 +53,6 @@ CRITTER_OF = OF['PROVIDES_COVER'] | OF['SEE_THROUGH'] | OF['SHOOT_THROUGH']     
 PORTAL_OF = OF['PROVIDES_COVER']                                                                  # vanilla 0x4000
 QTY_FIELD = {'ammo': 'ammo_quantity', 'money': 'money_quantity'}
 
-
-IE_ENEMY_FACTION = 101   # unused by vanilla ToEE/Co8 protos
 
 def _flags(cell, table, prefix):
     v = 0
@@ -135,7 +134,7 @@ class Baker(object):
         return _flags(r[col], table, prefix) if r else 0
 
     # ---------------------------------------------------------------- items
-    def item(self, key, pid, res, parent, inv_loc, x, y, qty=None):
+    def item(self, key, pid, res, parent, inv_loc, x, y, qty=None, no_loot=False):
         r = self.protos.get(int(pid))
         if not r:
             self.report['unbaked'].append('item %s: proto %s missing' % (res, pid)); return None
@@ -146,6 +145,11 @@ class Baker(object):
         o.set('item_parent', parent.id)
         o.set('item_inv_location', inv_loc)
         e = self.items.get((res or '').lower()) if res else None
+        f = self.proto_flags(pid, 50, OIF, 'OIF_')
+        if otype == T.OBJ_TYPES.index('weapon'):
+            f |= OIF['DRAW_WHEN_PARENTED']
+        if no_loot:
+            f |= OIF['NO_LOOT']
         if e:
             if e.get('n'):
                 o.set('description', e['n']); o.set('item_description_unknown', e['n'] + 1)
@@ -157,20 +161,16 @@ class Baker(object):
             t = T.OBJ_TYPES[otype]
             if q and t in QTY_FIELD:
                 o.set(QTY_FIELD[t], int(q))
-            f = self.proto_flags(pid, 50, OIF, 'OIF_')
-            # ToEE sets this on every weapon before parsing protos.tab. A MOB's
-            # item_flags replaces that whole field, even when only marking it identified.
-            if t == 'weapon':
-                f |= OIF['DRAW_WHEN_PARENTED']
             if e.get('m'):
                 f |= OIF['IS_MAGICAL']
             if e.get('id'):
                 f |= OIF['IDENTIFIED']
             else:
                 f &= ~OIF['IDENTIFIED']
-            o.set('item_flags', f)
             if e.get('c'):
                 self.runtime[T.guid_name(o.id)] = {'k': 'item', 'res': res.lower()}
+        if e or no_loot:
+            o.set('item_flags', f)
         self.mobs.append(o)
         self.report['items'] += 1
         return o
@@ -190,12 +190,12 @@ class Baker(object):
             o.set('rotation', ie_rotation(s['orient']))
         o.set('critter_teleport_dest', T.location(u, v))
         o.set('npc_standpoints', standpoints(self.a.map_id, u, v))
-        npc_flags = self.proto_flags(s['proto'], 152, ONF, 'ONF_')
+        npc_flags = self.proto_flags(s['proto'], 152, ONF, 'ONF_') & ~ONF['KOS_OVERRIDE']
+        if s.get('dragons_eye_captive'):
+            # The Dragon's Eye captives mill about or flee in their IE script.
+            npc_flags |= ONF['NO_ATTACK']
         if s.get('hostility') == 'hostile':
             npc_flags |= ONF['KOS']
-            # one shared faction for every IE enemy (EA >= EVILCUTOFF): the template protos' own factions (ogre vs orc,
-            # wolf...) differ or are empty, and Temple+ KOS critters of different factions fight each other
-            o.set('npc_faction', T.int_array([IE_ENEMY_FACTION]))
         else:
             npc_flags &= ~ONF['KOS']
         if patrol:
@@ -204,6 +204,7 @@ class Baker(object):
             npc_flags |= ONF['WAYPOINTS_DAY'] | ONF['WAYPOINTS_NIGHT']
             self.report['patrols'].append({'actor': i, 'resref': s.get('resref'), 'waypoints': len(pts)})
         o.set('npc_flags', npc_flags)
+        o.set('npc_faction', T.int_array(ie_allegiance.baked_factions(s) + [0]))
         # converted stat block (runtime/ie_critters.apply, as fields)
         o.set('critter_inventory_source', 0)
         ab = s.get('abilities')
@@ -250,13 +251,18 @@ class Baker(object):
             o.set('scripts_idx', T.script_array({slot: (0, 0, int(sid)) for slot in events.values()}))
         # gear: worn into its natural slot (200 + slot), the rest in the pack
         inv, used, pack = [], set(), 0
-        for k, it in enumerate(s.get('items') or ()):
+        k = 0
+        for it in s.get('items') or ():
+            new_slot = it.get('new_equip_slot')
+            key = (i, 'equipped', new_slot) if new_slot else (i, k)
+            if not new_slot:
+                k += 1
             slot = WEAR_SLOT.get(it.get('slot'))
             if slot is not None and slot not in used:
                 used.add(slot); loc = 200 + slot
             else:
                 loc = pack; pack += 1
-            io = self.item((i, k), it['proto'], it.get('res'), o, loc, u, v)
+            io = self.item(key, it['proto'], it.get('res'), o, loc, u, v, no_loot=bool(it.get('no_loot')))
             if io is not None:
                 inv.append(io.id)
         if inv:
@@ -268,7 +274,7 @@ class Baker(object):
             if box is not None:
                 o.set('npc_substitute_inventory', box.id)
         self.mobs.append(o)
-        keep = ('ident', 'actor', 'resref', 'portrait', 'hp', 'conditions', 'spells', 'ai_strategy', 'to_hit_bonus', 'difficulty', 'gold', 'initially_dead')
+        keep = ('ident', 'actor', 'resref', 'ea', 'source_general', 'hostility', 'portrait', 'hp', 'conditions', 'spells', 'ai_strategy', 'to_hit_bonus', 'difficulty', 'gold', 'initially_dead', 'native_troll_regeneration', 'dragons_eye_captive')
         self.runtime[T.guid_name(o.id)] = {'k': 'npc', 'spec': {k: s[k] for k in keep if s.get(k) not in (None, [], '')}}
         self.report['npcs'] += 1
         return o

@@ -85,6 +85,8 @@ Known gaps
   voices and narrated slides are skipped. The converter prints a warning.
 * A neon-pink chicken marks a creature waiting for suitable model art.
   Its name, dialogue and combat data still come from the original creature.
+* Some NPCs use fallback hairstyles. Matching hairstyles to the original
+  character art still needs a dedicated pass.
 
 * This development build converts the five dungeon levels under Dragon's Eye.
   Chapter 2 encounters, quest progression and the return to Kuldahar are

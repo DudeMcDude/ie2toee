@@ -104,13 +104,13 @@ def name_base(i):
 def install_varhooks(scr):
     """IE variable store save/load hook (ie_vars): Temple+ imports scr/tpModifiers/*.py at startup."""
     d = os.path.join(scr, 'tpModifiers'); os.makedirs(d, exist_ok=True)
-    for module in ('ie_varhooks.py', 'ie_raider_death.py', 'ie_palisade_defender.py'):
+    for module in ('ie_varhooks.py', 'ie_raider_death.py', 'ie_palisade_defender.py', 'ie_kuldahar_ally.py'):
         shutil.copy(os.path.join(HERE, 'runtime', 'tpModifiers', module), d)
     old = os.path.join(scr, 'ie_varslots.py')          # (slot table of older builds: no longer used)
     if os.path.isfile(old):
         os.remove(old)
 
-RUNTIME = ['ie_runtime', 'ie_critters', 'ie_spellrt', 'ie_combat', 'ie_doors', 'ie_bakert', 'ie_itemrt', 'ie_travel', 'ie_atlas', 'ie_movies_rt', 'ie_cutscene', 'map_tick', 'ie_spawn', 'ie_vars']
+RUNTIME = ['ie_runtime', 'ie_allegiance', 'ie_critters', 'ie_spellrt', 'ie_combat', 'ie_doors', 'ie_bakert', 'ie_itemrt', 'ie_travel', 'ie_atlas', 'ie_movies_rt', 'ie_cutscene', 'map_tick', 'ie_spawn', 'ie_vars', 'ie_kuldahar']
 
 
 IWD_START = ('AR1006', 440, 464)   # STARTARE.2DA of IWD:EE; classic IWD's copy is encrypted, so it is used for both
@@ -604,6 +604,11 @@ def convert(a, stage):
             if l.strip() and cur:
                 sn.setdefault(cur, []).append(l)
     td = toeedata.ToEEData(toee)
+    if 'AR2100' in interiors:
+        from ie_reputation import install_reputation
+        install_reputation(td, inst, MODULE, 'ie_kuldahar_reputation', 'Defender of Kuldahar',
+                           'Your party stood with Kuldahar when the Neo-Orogs attacked.',
+                           'The people of Kuldahar recognize your party as allies in battle.')
     if os.path.isfile(os.path.join(C, 'rules', 'protos', 'ie2toee_missing_model.tab')):
         import ie_missing_model
         ie_missing_model.write_art(td, inst)

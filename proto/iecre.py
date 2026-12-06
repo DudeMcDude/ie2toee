@@ -121,9 +121,11 @@ class Cre(object):
         words = list(u('<%dH' % min(nslots, 40), slot_off)) if slot_off else []
         names = SLOT_NAMES if len(words) >= 40 else [n for n in SLOT_NAMES if n != 'quiver4']
         self.slots = {}
+        self.slot_item_flags = {}
         for n, w in zip(names, words[:len(words) - 2]):
             if w != 0xFFFF and w < len(self.items):
                 self.slots[n] = self.items[w]['resref']
+                self.slot_item_flags[n] = self.items[w]['flags']
         self.selected_weapon = words[-2] if len(words) >= 2 else 1000
         sz, rd = (EFF_V2_SIZE, Effect.v2) if self.eff_version == 1 else (EFF_V1_SIZE, Effect.v1)
         self.effects = [rd(data, ef_off + i * sz) for i in range(ef_n)]

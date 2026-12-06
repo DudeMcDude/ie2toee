@@ -699,6 +699,20 @@ def load_area(game, area, guidance, closed_doors=False):
     are.widened = 0
     if wn:
         sr, are.widened = widen_narrow(sr, guidance, wn)
+    if area.upper() == 'AR4001' and any(r['name'].lower() == 'to4002' for r in are.regions):
+        # The gap in the palisade before the Dragon's Eye staircase is one
+        # search-map row wide. Allow a ToEE character to pass between the posts.
+        sr = sr.copy()
+        sr[204:210, 194:198] = 1
+        # Two pinches on the stone stairs beyond the fence also clip a
+        # standard PC's radius before it comes within reach of the exit.
+        for x, y in ((212, 195), (212, 196), (213, 195), (217, 191)):
+            sr[y, x] = 1
+    if area.upper() == 'AR4002' and any(r['name'].lower() == 'to4003' for r in are.regions):
+        # The rubble bend on the way to the Talonites pinches off a
+        # normal-sized ToEE character. Widen the inside edge by one IE cell.
+        for x, y in ((20, 107), (19, 108), (19, 109), (18, 110)):
+            sr[y, x] = 1
     for x, y, w, h, val in ag.get('searchmap_fix', []):
         sr = sr.copy(); sr[y:y + h, x:x + w] = val
     return g, are, wed, img, sr, doors_closed, tis_for

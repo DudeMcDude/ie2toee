@@ -27,9 +27,9 @@ class MapAlertsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 apply_map_alert_distances(text, {'AR1201': 5030}, {'AR1201': 10})
 
-    def test_guidance_is_scoped_to_cave_and_targos_outdoors(self):
+    def test_guidance_is_scoped_to_cave_presio_and_targos_outdoors(self):
         settings = json.loads((Path(__file__).parent / 'guidance/map_alerts.json').read_text())
-        self.assertEqual(settings['IWD'], {'AR1201': 12})
+        self.assertEqual(settings['IWD'], {'AR1201': 12, 'AR4003': 12})
         self.assertEqual(settings['IWD2'], {'AR1000': 18, 'AR1100': 18, 'AR1200': 18})
 
 

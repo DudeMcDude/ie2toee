@@ -26,6 +26,11 @@ def check_model(game, rt):
     there = rt.Ctx(foe, pc, 'tester', 'TEST2')
     guard = game.spawn('guard', tile=(0, 1))
     guard_ctx = rt.Ctx(guard, pc, 'guard', 'TEST1')
+    guard_ctx.events['AttackedBy'] = foe
+    assert not rt.T.AttackedBy(guard_ctx, party_only=True)
+    assert rt.T.AttackedBy(guard_ctx) and guard_ctx.last_trigger == foe
+    guard_ctx.events['AttackedBy'] = pc
+    assert rt.T.AttackedBy(guard_ctx, party_only=True) and guard_ctx.last_trigger == pc
     # Hedron and Reig start dialogue as the final action of an input lock.
     rt.A.StartCutSceneMode(guard_ctx)
     rt.A.Dialogue(guard_ctx, None)

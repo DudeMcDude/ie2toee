@@ -20,9 +20,14 @@ def collect(workdir, areas, text=None):
         ents, ie_ents = {}, {}
         for e in o['entrances']:
             au, av = e.get('arrival') or [int(e['toee'][0]), int(e['toee'][1])]
-            ents[e['name'].upper()] = [au, av, e.get('orient', 0)]
+            name = e['name'].upper()
+            if area == 'AR4002' and name == 'FR4003':
+                # The projected third-floor stair landing is behind the edge
+                # of the return passage. Land on the corridor side of it.
+                au, av = 471, 523
+            ents[name] = [au, av, e.get('orient', 0)]
             if 'x' in e:
-                ie_ents[e['name'].upper()] = [e['x'], e['y']]     # IE point (script jumps to it: LeaveAreaLUA)
+                ie_ents[name] = [e['x'], e['y']]     # IE point (script jumps to it: LeaveAreaLUA)
         regs, infos, trigs = [], [], []
         for r in o['regions']:
             if r['type'] == 'info' and text and r.get('info') not in (None, 0, 0xFFFFFFFF):
@@ -41,6 +46,15 @@ def collect(workdir, areas, text=None):
             extra = dict((k, r[k]) for k in ('anchor',) if r.get(k))
             if area == 'AR4000' and dest == 'AR4001':
                 extra['checkpoint_exit'] = 1
+            if area == 'AR4002' and dest == 'AR4001':
+                # The old icon is visible from the corridor but the engine
+                # cannot walk the last few feet to it.
+                extra['legacy_anchor'] = extra.get('anchor', [427, 446])
+                extra['anchor'] = [429, 449]
+            if area == 'AR2116' and r['name'].lower() == 'to2112':
+                # Put the stair click on the walkable side of the corridor.
+                extra['legacy_anchor'] = extra.get('anchor', [476, 481])
+                extra['anchor'] = [481, 485]
             regs.append(dict(extra, name=r['name'], poly=[[round(float(x), 2), round(float(y), 2)] for x, y in r['poly']],
                              dest_area=dest, dest_entrance=r_ent))
         data[area] = dict(map=mid, entrances=ents, ie_entrances=ie_ents, regions=regs, infos=infos, triggers=trigs)

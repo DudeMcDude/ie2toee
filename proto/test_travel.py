@@ -186,6 +186,21 @@ with patch.dict(sys.modules, ie_runtime=runtime):
         check('old sector gets one usable world exit', spawn.call_count == 1
               and icon.obj_set_int.call_args.args == (1, 1800) and icon.scripts[1] == 1099)
 
+    old, accessible = Mock(), Mock()
+    old.location = location_from_axis(427, 446)
+    accessible.location = location_from_axis(429, 449)
+    old.obj_get_int.return_value = accessible.obj_get_int.return_value = 2107
+    moved = dict(regions=[dict(anchor=[429, 449], legacy_anchor=[427, 446], jump_id=2107)])
+    with patch.multiple(T, obj_f_scenery_teleport_to=1, OLC_SCENERY=2, OF_OFF=4, create=True), \
+         patch.object(game, 'obj_list_range', side_effect=[[old], [old, accessible]], create=True), \
+         patch.object(game, 'obj_create', return_value=accessible, create=True) as spawn:
+        T._revealed_exits(moved, 19)
+        T._revealed_exits(moved, 22)
+        check('old stair sector gets one accessible icon with its original jump',
+              spawn.call_count == 1 and spawn.call_args.args == (2011, accessible.location)
+              and accessible.obj_set_int.call_args.args == (1, 2107)
+              and old.object_flag_set.call_args.args == (4,))
+
 # A remote switch controls one native exit even when two icons share an anchor.
 route = dict(locked, name='HiddenSteps', anchor=[110, 92], jump_id=2096)
 route.pop('requires_global')
@@ -210,13 +225,24 @@ with patch.dict(data.AREAS['AR1000'], regions=[route]), \
 altar = dict(name='Quest Trigger', poly=[[0, 0], [4, 0], [4, 4], [0, 4]], module='test_altar')
 module = types.SimpleNamespace(USES_IS_OVER_ME=True, BLOCKS=[])
 events = []
-runtime.Ctx = lambda me, other, ident, area, values: values
-runtime.run_script = lambda context, blocks: events.append(context)
+runtime.Ctx = lambda me, other, ident, area, values: types.SimpleNamespace(events=values)
+runtime.run_script = lambda context, blocks: events.append((context.region_actor, context.events))
 with patch.dict(sys.modules, ie_runtime=runtime, test_altar=module), patch.object(T, '_disabled', return_value=False):
     T._triggers('AR3603', [altar], ['one', 'two'], [(4.5, 2), (8, 8)])
     T._triggers('AR3603', [altar], ['one', 'two'], [(4.5, 2), (3, 3)])
 check('altar distinguishes entry margin from standing on it', events == [
-    {'Entered': 'one', 'IsOverMe': []}, {'IsOverMe': ['two']}])
+    ('one', {'Entered': 'one', 'IsOverMe': []}), ('one', {'IsOverMe': ['two']})])
+
+import ie_runtime as rt
+entrant = game.party[1]
+context = rt.Ctx(None, entrant, 'area_example', 'EXAMPLE', {'Entered': entrant})
+context.region_actor = entrant
+with patch.object(entrant, 'is_dead_or_destroyed', return_value=False, create=True):
+    selected = rt.F(context, EA=2)
+    check('a polygon detects the PC who entered, even when another PC leads',
+          selected is entrant and rt.T.Entered(context, selected)
+          and rt.T.Detect(context, selected) and context.last_trigger is entrant
+          and not rt.T.Detect(context, game.leader))
 
 # Regional picks recheck the original gates and accumulate hours across connected roads.
 import ie_atlas

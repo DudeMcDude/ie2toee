@@ -31,9 +31,9 @@ CLASS_STAT = {'fighter': 'stat_level_fighter', 'ranger': 'stat_level_ranger', 'p
               'monk': 'stat_level_monk', 'barbarian': 'stat_level_barbarian'}
 ABIL = ('stat_strength', 'stat_dexterity', 'stat_constitution', 'stat_intelligence', 'stat_wisdom', 'stat_charisma')
 SAVE_F = ('obj_f_npc_save_fortitude_bonus', 'obj_f_npc_save_reflexes_bonus', 'obj_f_npc_save_willpower_bonus')
-# ToEE equipment slots (item_wield): IE CRE slot name -> ToEE slot
+# ToEE equipment slots (item_wield): converted slot name -> ToEE slot
 WEAR_SLOT = {'helmet': 0, 'amulet': 1, 'gloves': 2, 'weapon1': 3, 'shield': 11, 'armor': 5, 'lring': 6, 'rring': 7,
-             'boots': 8, 'quiver1': 9, 'cloak': 10}
+             'boots': 8, 'quiver1': 9, 'cloak': 10, 'robe': 12, 'bracers': 13}
 SCRIPT_EVENTS = ('san_dialog', 'san_heartbeat', 'san_first_heartbeat', 'san_dying', 'san_enter_combat', 'san_start_combat')
 
 def _mod(v):
@@ -98,6 +98,7 @@ def apply(o, s):
         _set(o, 'obj_f_critter_gender', 0 if s['gender'] == 'female' else 1)
     if s.get('scale') and int(s['scale']) != 100:
         _set(o, 'obj_f_model_scale', int(s['scale']))
+    o.npc_flag_unset(ONF_KOS_OVERRIDE)
     if s.get('hostility') == 'hostile':
         o.npc_flag_set(ONF_KOS)
     else:
@@ -127,12 +128,14 @@ def apply(o, s):
                     item = None
             if item is None:
                 item = game.obj_create(int(it['proto']), o.location)
+            if item and it.get('no_loot'):
+                item.item_flag_set(OIF_NO_LOOT)
             r = o.item_get(item)
             got.append((it, item, r))
             _log('  item_get %s %s -> %s' % (it['proto'], it.get('res', ''), r))
         except Exception, e:
             _log('  item %s failed: %s' % (it, e))
-    wear(o, s)
+    wear(o, got)
     try:
         o.d20_status_init()
     except Exception:
@@ -152,15 +155,15 @@ def apply(o, s):
         _set(o, 'obj_f_description', int(s['name_id']))
         _set(o, 'obj_f_critter_description_unknown', int(s['name_id']))   # IE shows names without an introduction
 
-def wear(o, s):
+def wear(o, got):
     try:
         o.item_wield_best_all()
     except Exception, e:
         _log('  wield_best_all failed: %s' % e)
-    for it in s.get('items') or ():   # anything still unworn: wield into its natural slot (garb/boots/armour/shield)
+    for it, item, _ in got:
         slot = WEAR_SLOT.get(it.get('slot'))
-        item = o.item_find_by_proto(int(it['proto']))
-        if slot is not None and item != OBJ_HANDLE_NULL and o.item_worn_at(slot) == OBJ_HANDLE_NULL:
+        if slot is not None and item and (o.item_worn_at(slot) == OBJ_HANDLE_NULL or
+                                         (it.get('no_loot') and slot not in (3, 9, 11))):
             o.item_wield(item, slot)
     _log('  worn %s' % [o.item_worn_at(i).proto for i in range(16) if o.item_worn_at(i) != OBJ_HANDLE_NULL])
 
@@ -184,6 +187,8 @@ def spawn(s, loc, script_id=None, rotation=None):
         except Exception:
             break
     apply(o, s)
+    import ie_allegiance
+    ie_allegiance.initialize(o, s)
     sid = script_id or s.get('script_id')
     if sid:
         for san in SCRIPT_EVENTS:

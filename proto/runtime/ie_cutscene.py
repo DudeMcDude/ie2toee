@@ -36,6 +36,9 @@ def area_start(area):
     """(Re)start the area script loop of `area` (idempotent per map load)."""
     A_ = area.upper()
     new_game_init()
+    if A_ == 'AR2100' and game.party and game.leader.map == rt.AREA_MAPS.get(A_):
+        import ie_kuldahar
+        ie_kuldahar.area_loaded()
     if rt.targos_guard is not None and game.party and game.leader.map == rt.AREA_MAPS.get(A_):
         rt.sync_targos_reputation()
     try:

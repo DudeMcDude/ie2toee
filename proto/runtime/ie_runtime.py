@@ -50,6 +50,7 @@ def log_once(key, msg):
 
 # ------------------------------------------------------------------------------------------------ variables
 import ie_vars
+import ie_allegiance
 try:
     import ie_targos_reputation as targos_guard
 except ImportError:
@@ -110,6 +111,10 @@ def set_var(c, name, scope, value):
     ie_vars.put(k, value)
     if k in ('GLOBAL:targos_hostile', 'AR1200:team_0'):
         sync_targos_reputation()
+    if IN_GAME and k in ('AR2100:townie_hostile', 'AR2100:area_hostile',
+                         'GLOBAL:kuldahar_alarm', 'GLOBAL:kuldahar_murder'):
+        import ie_kuldahar
+        ie_kuldahar.sync_reputation()
     log('SET %s = %d' % (k, int(value)))
 
 # ------------------------------------------------------------------------------------------------ context
@@ -118,6 +123,7 @@ class Ctx(object):
         self.me, self.other, self.ident, self.area = me, other, ident, area
         self.events = events or {}
         self.last_trigger = None
+        self.region_actor = None
     def __repr__(self):
         return 'Ctx(%s)' % self.ident
 
@@ -202,6 +208,10 @@ def who(obj, ident, area):
 def bind(obj, ident, area):
     _mark_practice_target(obj, ident)
     _bound[_key(obj)] = (ident, area)
+    if (IN_GAME and obj and obj.type == obj_t_npc and hasattr(obj, 'proto')
+            and ie_allegiance.state(obj) is None):
+        import ie_spawn
+        ie_spawn.migrate_saved_allegiance(obj)
     try:      # baked maps: finalize the prefab objects + attach the doors once per map load (ie_bakert)
         import ie_bakert
         ie_bakert.first_heartbeat(obj, area)
@@ -327,6 +337,8 @@ def F(c, **filt):
     """[EA.GENERAL.RACE...] filter; only EA (PC/ENEMY/GOODCUTOFF/EVILCUTOFF) is honoured for now."""
     ea = filt.get('EA', 0)
     if ea in (2, 30) or ea == 'PC' or ea == 'GOODCUTOFF':
+        if c.region_actor is not None:
+            return c.region_actor
         p = _party()
         return p[0] if p else None
     if ea in (255, 200) or ea == 'ENEMY' or ea == 'EVILCUTOFF':
@@ -340,12 +352,23 @@ def _kos(o):
     except Exception:
         return False
 
+def _effective_ea(obj):
+    if obj in game.party:
+        return ie_allegiance.PC
+    if getattr(obj, "leader_get", lambda: None)() in game.party:
+        return ie_allegiance.CONTROLLED
+    stored = ie_allegiance.state(obj)
+    if stored is not None:
+        return stored[0]
+    return ie_allegiance.ENEMY if _kos(obj) else ie_allegiance.NEUTRAL
+
+
 def _hostile(me, o):
-    """IE-style enmity: an NPC is an enemy of the party once it is ENEMY (KOS in ToEE, set by Enemy())."""
-    a, b = me in game.party, o in game.party
-    if a == b:
+    """Scripted enemy selection follows the actors' IE sides."""
+    if not me or not o:
         return False
-    return _kos(o if a else me)
+    return {ie_allegiance.hostility(_effective_ea(me)),
+            ie_allegiance.hostility(_effective_ea(o))} == {'friendly', 'hostile'}
 
 def _nearest_enemy(me, enemy_allegiance=False):
     if not IN_GAME or me is None:
@@ -415,7 +438,12 @@ class _Triggers(object):
     def RandomNum(self, c, rng, n): return random.randint(1, max(1, rng)) == n
     def RandomNumGT(self, c, rng, n): return random.randint(1, max(1, rng)) > n
     def RandomNumLT(self, c, rng, n): return random.randint(1, max(1, rng)) < n
-    def Detect(self, c, obj): return self.See(c, obj)
+    def Detect(self, c, obj):
+        # A polygon has no creature handle to perform a sight check. Its
+        # overlap test already identified the party member inside it.
+        if c.me is None and c.region_actor is not None and obj == c.region_actor:
+            return not _dead(obj)
+        return self.See(c, obj)
     def IsGabber(self, c, obj): return obj is not None and obj == c.other
     def InParty(self, c, obj): return IN_GAME and obj is not None and obj in game.party
     def NumInPartyGT(self, c, n): return len(_party()) > n
@@ -438,7 +466,10 @@ class _Triggers(object):
             return _dead(obj)
         log_once('state:%x' % st, 'IE_UNSUPPORTED StateCheck state 0x%x -> False' % st); return False
     def OnCreation(self, c): return bool(c.events.pop('OnCreation', None))
-    def AttackedBy(self, c, obj=None, style=0): return self._event(c, 'AttackedBy')
+    def AttackedBy(self, c, obj=None, style=0, party_only=False):
+        if party_only and c.events.get('AttackedBy') not in _party():
+            return False
+        return self._event(c, 'AttackedBy')
     def HitBy(self, c, obj=None, dmg=0): return self._event(c, 'HitBy')
     def Die(self, c): return self._event(c, 'Die')
     def Entered(self, c, obj=None): return self._event(c, 'Entered')
@@ -500,18 +531,7 @@ class _Triggers(object):
         except Exception:
             return False
     def Allegiance(self, c, obj, ea):
-        if obj is None:
-            return False
-        if not IN_GAME:
-            return False
-        inparty = obj in game.party
-        if ea in (2, 30):      # PC / GOODCUTOFF
-            return inparty
-        if ea in (255, 200):   # ENEMY / EVILCUTOFF
-            return not inparty and _kos(obj)
-        if ea == 128:          # NEUTRAL
-            return not inparty
-        return False
+        return obj is not None and IN_GAME and ie_allegiance.matches(_effective_ea(obj), ea)
     def HPPercentLT(self, c, obj, pct): return _hp_pct(obj) < pct
     def HPPercentGT(self, c, obj, pct): return _hp_pct(obj) > pct
     def HP(self, c, obj, hp): return _hp(obj) == hp
@@ -881,12 +901,11 @@ class _Actions(object):
             _dropped.add((c.ident, m.__name__)); log('SCRIPT %s drops %s' % (c.ident, m.__name__))
         else:
             log('IE_UNSUPPORTED action ChangeCurrentScript(%r)' % (res,))
-    def Enemy(self, c):
+    def Enemy(self, c, ea=ie_allegiance.ENEMY):
         log('ENEMY %s' % c.ident)
         if IN_GAME and c.me is not None:
             try:
-                c.me.npc_flag_set(ONF_KOS)
-                c.me.attack(game.leader)
+                ie_allegiance.change(c.me, ea)
             except Exception as e:
                 log('IE_ERR Enemy: %s' % e)
     def Attack(self, c, obj):
@@ -1238,9 +1257,20 @@ class _Actions(object):
         o = obj or c.me
         if IN_GAME and o is not None:
             (o.object_flag_set if flag else o.object_flag_unset)(OF_OFF)
+    def Ally(self, c):
+        self.ChangeEnemyAlly(c, c.me, ie_allegiance.ALLY)
+
     def ChangeEnemyAlly(self, c, obj, ea):
-        if ea in (255, 200):
-            self.Enemy(Ctx(obj, c.other, c.ident, c.area))
+        if not IN_GAME or not obj or obj.type != obj_t_npc:
+            return
+        if ie_allegiance.hostility(ea) == 'hostile':
+            ident, area = _bound.get(_key(obj), (c.ident, c.area))
+            self.Enemy(Ctx(obj, c.other, ident, area or c.area), ea)
+            return
+        was_hostile = _kos(obj)
+        ie_allegiance.change(obj, ea)
+        if was_hostile:
+            obj.ai_stop_attacking()
 
     # ---- spells (ie_spellrt: IE resref / SPELL.IDS -> Temple+ spell via the converter's ie_spellmap). A cast takes
     # one IE round (6 s); Temple+ runs it as a normal cast action of the caster.
@@ -1718,12 +1748,14 @@ def event(ident, name, other=None):
     """Hook helper for san_* handlers: record an IE event trigger (AttackedBy, HitBy, Die, Entered...)."""
     _events.setdefault(ident, {})[name] = other
     if name == 'Die' and ident:
-        death_vars(script_name(ident))
+        actor, shared = _death_names(ident)
+        death_vars(actor, shared)
 
 def script_name(ident, area=None):
-    """IE script name of a converted creature: the ARE actor name for an area actor (IWD / IWD2 copy it over the CRE's
-    script name, GemRB IWD2ScriptName), else the ident itself (spawns answer to their CRE / INI script name; further
-    copies are ident#2, ident#3..)."""
+    return _death_names(ident, area)[0]
+
+def _death_names(ident, area=None):
+    """Return the actor's individual name and optional shared quest counter."""
     ident = str(ident)
     base = re.sub(r'#\d+$', '', ident)
     if area is None:
@@ -1735,7 +1767,7 @@ def script_name(ident, area=None):
         nm = _ident_actor(area, base)
         if nm:
             return nm
-    return base
+    return base, None
 
 def _ident_actor(area, ident):
     area = (area or '').upper()
@@ -1745,20 +1777,23 @@ def _ident_actor(area, ident):
             try:
                 for s_ in __import__('ie_creatures_' + a_.lower()).CREATURES:
                     if s_.get('ident') and s_.get('actor'):
-                        m[s_['ident'].lower()] = s_['actor']
+                        m[s_['ident'].lower()] = (s_['actor'], s_.get('shared_death_var'))
                 break
             except Exception:
                 pass
         _actor_names[area] = m
     return _actor_names[area].get(ident.lower())
 
-_actor_names = {}   # area -> {ident (lower): ARE actor name}
+_actor_names = {}   # area -> {ident: (ARE actor name, shared CRE death variable)}
 
-def death_vars(name):
+def death_vars(name, shared=None):
     """What the IE engine does when a creature with script name `name` dies (GemRB Actor::Die): GLOBAL
     "SPRITE_IS_DEAD<name>" += 1 (IWD, BG) and "_DEAD<name>" += 1 (IWD2), counted, so 'four beetles dead' checks
     work; plus "<name>_DEAD" = 1 (BG2 SetDeathVar style). (Both counters: the var store has no slot limit.)"""
     n = re.sub(r'\s+', '', str(name or '').lower())
+    group = re.sub(r'\s+', '', str(shared or '').lower())
+    if group and group != n:
+        death_vars(group)
     if not n or n == 'none':
         return
     for k in ('GLOBAL:sprite_is_dead' + n, 'GLOBAL:_dead' + n):

@@ -32,7 +32,9 @@ Every item is something that bit us during the IWD/IWD2 conversions.
 - [ ] Installer copies maps where the module needs them (modules/IWD vs modules/ToEE) and the new maps are really in the zip.
 
 ## 4. Creatures
-- [ ] Vanilla ToEE portraits only; per-NPC mapping. Orcs/orogs: Pintark/Tuelk (6470/6480).
+- [ ] Compare the original sprite, model, outfit, and gameplay portrait in game. List inherited faces, generic garb, and model substitutions. Check hair against the source sprite or portrait when a style is recognizable.
+- [ ] Include placed actors, alternate creature IDs, scripted spawns, and rest encounters. Verify the portrait texture and small crop independently of the large-dialogue layout.
+- [ ] Check original worn slots and non-droppable item flags. On a fresh bake and a runtime spawn, verify the armor or robe, shield, and helmet where present. Check corpse loot and save/reload.
 - [ ] Creature-only weapons (`001dXy`, goblin bows) mapped to ToEE stand-ins, else they fight unarmed (nonlethal).
 - [ ] IE STATE_DEAD creatures killed at load/bake finalize (corpses).
 - [ ] Name ids clear of item description ids (IWD2 items 22000-27503 -> creature names 28000+). Why: goblins labelled "Scroll".
@@ -42,6 +44,8 @@ Every item is something that bit us during the IWD/IWD2 conversions.
 - [ ] Kegs/breakable scenery -> NPC critters with barrel mesh (11013); check click targets attack, not a dialogue.
 
 ## 5. Scripts
+- [ ] Run `python proto/test_npc_conversion.py`. Confirm `Enemy()` and `ChangeEnemyAlly()` update allegiance and KOS without assigning a target.
+- [ ] Replay the approach to a fight on a fresh visit with relevant doors closed, then check that opening the door lets the intended encounter engage. Track actual target acquisition and initiative. Check a hostile summon during unrelated combat if the map can produce one.
 - [ ] BCS decode rate (`iescript.py`): IWD2 2489/2493; recheck the other game is unchanged.
 - [ ] Per-area/actor script ids unique (actors 1300+ clear of baked objects; dialogue 1500+100i). No duplicate ids across areas.
 - [ ] Shared area script (1099) not overwritten by each area; give each area its own.

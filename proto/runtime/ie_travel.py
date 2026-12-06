@@ -204,15 +204,23 @@ def _revealed_exits(area, now):
     _next_exit_check = now + 2.0
     import ie_runtime
     for route in area['regions']:
-        if route.get('checkpoint_exit') and route.get('jump_id'):
-            # A visited sector's .dif indexes its original static objects. Add the
-            # newly available cave entrance at runtime without modifying that sector.
+        legacy = route.get('legacy_anchor')
+        if (route.get('checkpoint_exit') or legacy) and route.get('jump_id'):
+            # Sector diffs index their original static objects. Install new
+            # exit scenery at runtime and keep the original sector intact.
             loc = location_from_axis(*(route.get('anchor') or route['icon_tile']))
-            if not any(o.obj_get_int(obj_f_scenery_teleport_to) == route['jump_id']
-                       for o in game.obj_list_range(loc, 36, OLC_SCENERY)):
+            jump = route['jump_id']
+            matches = [o for o in game.obj_list_range(loc, 36, OLC_SCENERY)
+                       if o.obj_get_int(obj_f_scenery_teleport_to) == jump]
+            icon = next((o for o in matches if not legacy or o.location == loc), None)
+            if not icon:
                 icon = game.obj_create(2011, loc)
                 if icon:
-                    icon.obj_set_int(obj_f_scenery_teleport_to, route['jump_id'])
+                    icon.obj_set_int(obj_f_scenery_teleport_to, jump)
+            if legacy and icon:
+                for old in matches:
+                    if old != icon:
+                        old.object_flag_set(OF_OFF)
             continue
         if not route.get('world_jump'):
             continue
@@ -316,7 +324,9 @@ def _triggers(area, trigs, party, pts):
             elif was is not None:
                 continue
             ident = 'area_' + area.upper()
-            rt.run_script(rt.Ctx(None, who, ident, area.upper(), events), mod.BLOCKS)
+            context = rt.Ctx(None, who, ident, area.upper(), events)
+            context.region_actor = who
+            rt.run_script(context, mod.BLOCKS)
             if was is None:
                 _log('%s: %s entered (%s)' % (area, r['name'], r['module']))
         except Exception as e:

@@ -35,10 +35,12 @@ python3 proto/ie_dialogue.py <IE dir> out/creatures_X/dialogue $(cat out/creatur
   move by +0x68. The dialog resref is at 0x2cc (+0x68).
 * The slot table is always 40 words: 38 slots, then the selected weapon and its ability. In both IWD variants the
   item table comes *before* the slot table in the file, so "slot table size = items offset − slots offset" is wrong.
-* Classic IWD CREs have no embedded effects. Monster abilities (regeneration, resistances, weapon immunity, minimum
-  HP) come from **non-droppable equipped items** (ITM flags bit 2 clear). The converter folds the equip effects of those
-  items into the creature. Droppable items are real gear and become ToEE items. IWD:EE also embeds effects
-  (mostly opcode 233, proficiencies).
+* An item's header can clear its droppable flag (ITM bit 2), and a creature's inventory
+  can mark one copy undroppable (CRE item flags bit 3). Carry either restriction into the
+  Temple+ item instance as `OIF_NO_LOOT`. Other copies of the same prototype can still drop.
+* Convert source-equipped armor, robes, shields, helmets and weapons into worn items.
+  Preserve effects from ability carriers such as unnamed immunity and regeneration items.
+  Leave effects represented by converted equipment on the item so they apply once.
 * Classic IWD and IWD:EE use **different animation ids** for many creatures (e.g. goblins). The guidance table
   therefore keys families by `classic` and `ee` id lists separately.
 * Classic `ANIMATE.IDS` names contain spaces, so parse whole lines.
@@ -190,6 +192,27 @@ Insect swarms are better done as a particle effect than a skinned model.
 `class-based`, `match`, `stand-in` and `missing`. Roughly 90 % of IWD creature placements have a match, a stand-in
 or are class-based; only about 10–13 % need new art. The report itself stays local.
 
+### Appearance review
+
+Check the original sprite and worn equipment against the converted body, scale,
+equipped slots, and portrait on both an area placement and a scripted or rest spawn.
+Record stand-in meshes, generic clothes, and inherited portraits in the area review.
+Verify that the assigned portrait actually resolves for the gameplay icon and
+inspect the crop in game. The large-dialogue portrait review only governs the
+conversation layout and can miss a gameplay icon that falls back to its prototype.
+
+The CRE has an animation ID and a hair color palette index at `0x32`. The
+silhouette comes from the sprite artwork. Temple+ chooses a hairstyle mesh and
+material using `obj_f_critter_hair_style`, which contains separate style, color,
+race, and gender fields. The converter currently inherits that field from the
+ToEE prototype, so matching a hairstyle or color requires a reviewed assignment.
+The source palette index identifies a color and cannot select a ToEE hairstyle.
+
+Run `python proto/test_npc_conversion.py` in either converter checkout. When
+changing equipment, also bake a placed NPC and spawn a runtime copy in Temple+.
+Verify each expected worn slot, close and reopen the save, and check that
+protected gear stays out of corpse loot while ordinary items still drop.
+
 ## Runtime notes (found in game)
 
 * The toee module's `obj_f_*` constants below `obj_f_hp_pts` (27) are **off by two** relative to the field numbers
@@ -206,6 +229,10 @@ or are class-based; only about 10–13 % need new art. The report itself stays l
 * Extra `mes/description/*.mes` files are picked up from `modules/ToEE_core` (on the VFS at startup).
 * Converted names are written to both the description and the "unknown description" field, because IE shows names
   without an introduction.
+* Dragon's Eye's captives use `4001vil` on the first floor or `d2kidw1` for the children on the second floor.
+  These scripts handle wandering, escape and flight when attacked.
+  Keep their source allegiance and apply `ONF_NO_ATTACK` to suppress the template's native attack fallback.
+  The captive condition treats neutral, uncharmed captives as party allies for Temple+ combat checks.
 
 - Items phase changes:
   - `toeedata.py` now mounts only what Temple+ mounts. It dropped `ToEESteam*.dat`, so some Steam-only protos that

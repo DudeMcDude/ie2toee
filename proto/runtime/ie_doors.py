@@ -157,7 +157,7 @@ def start(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     print("ie_doors: %s attached %d doors (%d created)" % (area, len(_doors), made))
     return len(_doors)
 
-def _run_door(area, spec, portal, opened, initial=False):
+def _run_door(area, spec, portal, opened, initial=False, automatic=False):
     if not spec.get('script'):
         return
     try:
@@ -167,7 +167,7 @@ def _run_door(area, spec, portal, opened, initial=False):
     if initial and not getattr(script, 'CHECK_DOOR_STATE', False):
         return
     import ie_runtime as rt
-    user = _door_users.pop(portal.id, None)
+    user = None if automatic else _door_users.pop(portal.id, None)
     events = {('Opened' if opened else 'Closed'): user} if user and not initial else {}
     rt.run_script(rt.Ctx(portal, user, spec['name'], area, events), script.BLOCKS)
 
@@ -185,6 +185,10 @@ def poll(area, gen=None):
             _doors[idx][2] = now
             _run_door(area, d, p, now)
             print("ie_doors: %s %s" % (d['name'], now and 'opened' or 'closed'))
+        elif not now and d.get('script', '').lower() in ('d4doort', 'd4doorg'):
+            # The Dragon's Eye doors can open in response to quest flags
+            # even while the player is in combat or on the far side of a wall.
+            _run_door(area, d, p, now, automatic=True)
     game.timeevent_add(poll, (area, gen), POLL_MS, 1)
     return 0
 

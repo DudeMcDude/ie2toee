@@ -17,6 +17,13 @@ import iefs, iecre, iescript as S, ieformats as F, ie_rules as R
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GUIDANCE = os.path.join(HERE, 'guidance', 'creatures_iwd.json')
+# IE slot names and the item kinds that actually occupy them. Effect-only
+# creature items can sit in these slots without representing any equipment.
+WORN_SLOTS = {
+    'armor': {'armor'}, 'helmet': {'helmet'}, 'shield': {'shield'},
+    'amulet': {'amulet'}, 'lring': {'ring'}, 'rring': {'ring'},
+    'gloves': {'bracers'}, 'boots': {'boots'}, 'cloak': {'cloak'},
+}
 
 
 def flavor(game):
@@ -327,17 +334,51 @@ class Converter(object):
         return self.ids[f].name(v) or ''
 
     def effects(self, cre):
-        """Permanent effects: the CRE's own plus equip effects of non-droppable (creature-only) items."""
+        """Separate carried gear from creature effects and preserve the source's equipped slots."""
+        from ie_items import KIND
         effs, gear = list(cre.effects), []
         eq = cre.equipped
+        im = self.item_mapper if self.opt.get('gear', 'items') == 'items' else None
+        primary = 'weapon%d' % (cre.selected_weapon + 1) if 0 <= cre.selected_weapon < 4 else None
         for slot, ref in sorted(cre.slots.items()):
+            selected = slot == primary
             it = self.itm(ref)
             if not it:
                 continue
-            if it.flags & 4:            # droppable: real gear (worn, quiver, inventory)
-                gear.append((slot, ref, it))
-            elif slot in eq:            # creature-only item: its equip effects are the creature's abilities
-                effs.extend(it.equip_effects)
+            kind = KIND.get(it.type)
+            equipped = slot in eq or selected
+            wearable = selected and kind == 'weapon' or slot in WORN_SLOTS and kind in WORN_SLOTS[slot]
+            if kind in ('ring', 'amulet') and max(it.name_id, it.name_unid) <= 0:
+                wearable = False     # unnamed creature-ability carriers
+            if not it.flags & 4 and not (equipped and wearable):
+                if equipped:
+                    effs.extend(it.equip_effects)
+                continue
+            e = im.map(ref) if im else {}
+            if not it.flags & 4 and equipped:
+                # Keep effects that have no equivalent on the converted item.
+                conditions = {c[0] for c in e.get('conds', ())} if e.get('proto') else set()
+                for fx in it.equip_effects:
+                    if fx.opcode in (27, 28, 29, 30) and 'Elemental Resistance' in conditions:
+                        continue
+                    if fx.opcode == 166 and 'Armor Spell Resistance' in conditions:
+                        continue
+                    if fx.opcode in (86, 87, 88, 89) and 'Monster DR All' in conditions:
+                        continue
+                    if fx.opcode == 0 and fx.param2 == 16 and conditions & {'Armor Bonus', 'Armor Enhancement Bonus'}:
+                        continue
+                    effs.append(fx)
+            dest = slot
+            if selected:
+                dest = 'weapon1'
+            elif slot == 'weapon1' and primary in cre.slots:
+                dest = 'weapon_spare'
+            elif slot == 'armor' and it.type == 67:
+                dest = 'robe'
+            elif slot == 'gloves' and it.type in (6, 73):
+                dest = 'bracers'
+            no_loot = not it.flags & 4 or bool(cre.slot_item_flags.get(slot, 0) & 8)
+            gear.append((dest, ref, it, no_loot, e, slot if not it.flags & 4 else None))
         return effs, gear
 
     def convert(self, cre, actor=None):
@@ -392,6 +433,7 @@ class Converter(object):
         spec = {'resref': cre.resref, 'track': track, 'family': fam['id'] if fam else None,
                 'anim': '%04x' % cre.animation, 'name_strref': cre.name_strref, 'gender': gender,
                 'alignment': R.align_toee(self.idsname('alignmen', cre.alignment)),
+                'ea': cre.ea, 'source_general': cre.general,
                 'hostility': R.hostility(cre.ea), 'ie': {
                     'hp': cre.max_hp, 'ac': ie_ac, 'thac0': cre.thac0, 'apr': R.apr_ie(cre.attacks), 'levels': cre.levels,
                     'class': cls_name, 'race': race_name, 'str': '%d/%02d' % (cre.str, cre.str_bonus) if cre.str_bonus else cre.str,
@@ -488,7 +530,7 @@ class Converter(object):
             if nat > tnat + 2:
                 spec['natural_ac'] = nat; notes.append('IE AC %d -> natural +%d (template +%d)' % (ie_ac, nat, tnat))
         else:
-            spec['natural_ac'] = 0 if gear and any(g[2].type in (2, 60, 61, 62, 63, 64, 65, 66, 68) for g in gear) else nat
+            spec['natural_ac'] = nat
         spec['ac_3e_target'] = R.ac_3e(ie_ac)
         # ---- attack (CM p.11) and saves (CM p.12)
         ie_ab = R.attack_from_thac0(cre.thac0)
@@ -510,6 +552,14 @@ class Converter(object):
         spec['save_bonus'] = bonus
         # ---- defences
         conds = []
+        # The IE troll's minimum-HP effect stages its collapse. The ToEE
+        # template already handles knockouts, regeneration and finishing damage.
+        if (invuln and spec['family'] == 'troll' and
+                cre.resref.lower() in ('troll', 'trollt') and 'Monster Regeneration 5' in trow):
+            invuln = False
+            regen = None
+            spec['native_troll_regeneration'] = True
+            notes.append('Use the troll prototype regeneration in place of IE minimum HP and healing')
         spec['invulnerable'] = invuln
         if invuln and self.opt['plot_minimum_hp'] == 'invulnerable':
             notes.append('IE minimum-HP effect (op 208): ambient/plot creature -> invulnerable, DR/regen dropped (ADJ-14)')
@@ -546,15 +596,17 @@ class Converter(object):
         # ---- gear
         items = []
         ib = self.gd.g['items']
-        im = self.item_mapper
-        for slot, ref, it in gear:
+        for slot, ref, it, no_loot, e, new_equip_slot in gear:
             pid2 = None
-            if im is not None and self.opt.get('gear', 'items') == 'items':     # ITEMS phase: real converted items
-                e = im.map(ref)
-                if e.get('proto'):
-                    items.append({'slot': slot, 'proto': e['proto'], 'res': ref, 'ie_type': it.type_name,
-                                  'enchantment': it.enchantment, 'status': e['status']})
-                    continue
+            if e.get('proto'):
+                row = {'slot': slot, 'proto': e['proto'], 'res': ref, 'ie_type': it.type_name,
+                       'enchantment': it.enchantment, 'status': e['status']}
+                if no_loot:
+                    row['no_loot'] = True
+                if new_equip_slot:
+                    row['new_equip_slot'] = new_equip_slot
+                items.append(row)
+                continue
             if it.type == 2:
                 pid2 = ib['armor_by_anim'].get(it.anim.upper())
             if pid2 is None and it.flags & 2:
@@ -562,15 +614,22 @@ class Converter(object):
             if pid2 is None:
                 pid2 = ib['by_type'].get(str(it.type))
             if pid2:
-                items.append({'slot': slot, 'proto': pid2, 'ie_type': it.type_name, 'enchantment': it.enchantment})
+                row = {'slot': slot, 'proto': pid2, 'ie_type': it.type_name, 'enchantment': it.enchantment}
+                if no_loot:
+                    row['no_loot'] = True
+                if new_equip_slot:
+                    row['new_equip_slot'] = new_equip_slot
+                items.append(row)
             else:
                 notes.append('item %s (%s) not converted' % (ref, it.type_name))
-        if track == 'class' and not any(i['ie_type'] in ('armor', 'robe') for i in items):
+        if not (track == 'monster' and o['track_a_stats'] == 'srd') and any(i['slot'] == 'armor' for i in items):
+            spec['natural_ac'] = 0
+        if track == 'class' and not any(i['slot'] in ('armor', 'robe') for i in items):
             garb = self.gd.cb.get('default_garb') or []
             if garb:
                 h = sum(bytearray(cre.resref.encode('latin-1'))) + cre.colors.get('major', 0)
                 items.append({'slot': 'armor', 'proto': garb[h % len(garb)], 'ie_type': 'garb (default)', 'enchantment': 0})
-            if self.gd.cb.get('default_boots'):
+            if self.gd.cb.get('default_boots') and not any(i['slot'] == 'boots' for i in items):
                 items.append({'slot': 'boots', 'proto': self.gd.cb['default_boots'], 'ie_type': 'boots (default)', 'enchantment': 0})
         # monsters on a bare PC body (orc = half-orc PC mesh, barbarians, animated plate, ...): IE draws their armour as
         # part of the animation, the CRE carries none, and ToEE renders the body unclothed -> the family's default gear
@@ -1052,6 +1111,7 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
     a = F.Are(game.read(area, 'are'))
     specs, names, dlg_args, used = [], {}, [], set()
     gen = [int(re.sub(r'\D', '', area) or 0) % 7] * 2   # per-area offset so adjacent maps start on different faces
+    captive_script = {'AR4001': '4001vil', 'AR4002': 'd2kidw1'}.get(area.upper())
     for i, act in enumerate(a.actors):
         try:
             data = act['embedded_cre'] or game.read(act['cre'], 'cre')
@@ -1060,6 +1120,12 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
             specs.append({'actor': act['name'], 'resref': act['cre'], 'status': 'error', 'error': str(e)}); continue
         s = cv.convert(cre, act)
         s.update(actor=act['name'], x=act['x'], y=act['y'], orient=act['orient'], schedule=act['schedule'])
+        if captive_script and captive_script in (s.get('scripts') or ()):
+            s['dragons_eye_captive'] = True
+        # Egenia counts four priests and six temple trolls under the same CRE
+        # death variable. Each also has a distinct ARE name used by its AI.
+        if area.upper() == 'AR4002' and (cre.death_var or '').upper() == 'TALONITE':
+            s['shared_death_var'] = cre.death_var
         if s.get('status') == 'ok':
             por = pick_portrait(act['cre'], s.get('gender'), gen[s.get('gender') == 'female'])
             if por is None:
@@ -1096,9 +1162,10 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
     elif os.path.exists(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower())):
         os.remove(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower()))
     keep = ('actor', 'recovered_model', 'resref', 'status', 'track', 'family', 'proto', 'model', 'scale', 'x', 'y', 'orient', 'gender',
-            'alignment', 'hostility', 'abilities', 'levels', 'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus',
+            'alignment', 'ea', 'source_general', 'hostility', 'abilities', 'levels', 'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus',
             'save_bonus', 'conditions', 'no_flee', 'invulnerable', 'ident', 'cr', 'items', 'spells', 'ai_strategy', 'name_id',
-            'script_id', 'schedule', 'portrait', 'difficulty', 'gold', 'initially_dead')
+            'script_id', 'schedule', 'portrait', 'difficulty', 'gold', 'initially_dead', 'shared_death_var',
+            'native_troll_regeneration', 'dragons_eye_captive')
     py = ['# Generated by ie2toee ie_creatures.py from the player\'s own IE install. Do not distribute.',
           'AREA = %r' % area.upper(), 'CREATURES = [']
     for s in specs:
@@ -1208,7 +1275,7 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
             refs.update(rest[ar.upper()]['creatures'])
         if existing is not None:
             appended.extend(sorted(refs - existing))
-    keep = ('resref', 'recovered_model', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'hostility', 'abilities', 'levels',
+    keep = ('resref', 'recovered_model', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'ea', 'source_general', 'hostility', 'abilities', 'levels',
             'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus', 'save_bonus', 'conditions', 'no_flee', 'cr', 'items',
             'spells', 'ai_strategy', 'name_id', 'portrait', 'portrait_pool', 'difficulty', 'feats', 'skills', 'mesh', 'ident',
             'script_id', 'gold', 'initially_dead')
