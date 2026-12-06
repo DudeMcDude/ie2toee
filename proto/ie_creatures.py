@@ -1193,6 +1193,8 @@ MONSTER_POOLS['talonite_priest'] = ((14220, 14230), ())
 MONSTER_FAMILY['talonam'] = 'talonite_priest'
 MONSTER_POOLS['beodaewn_werewolf'] = ((14250, 14260), ())
 MONSTER_FAMILY['40bcultc'] = 'beodaewn_werewolf'
+MONSTER_POOLS['beodaewn_follower'] = ((14530, 15270), ())
+MONSTER_FAMILY['40bdcult'] = 'beodaewn_follower'
 MONSTER_FAMILY['presfig'] = 'targos_merc'
 MONSTER_FAMILY.update(dict.fromkeys('cdyucham higharch ohytrnd yuanmag'.split(), 'yuanti'))
 MONSTER_UPGRADED |= set('cdyucham higharch yuanmag'.split())
