@@ -287,6 +287,19 @@ ART_IDS = {
     'doom_guard': (14620, 'DoomGuard'),
     'white_abishai': (14630, 'WhiteAbishai'),
     'polar_bear': (14640, 'PolarBear'),
+    'aerial_servant': (14660, 'AerialServant'),
+    'bone_scavenger': (14670, 'BoneScavenger'),
+    'creeping_doom': (14680, 'CreepingDoom'),
+    'cyclops': (14690, 'Cyclops'),
+    'djinni': (14700, 'Djinni'),
+    'efreeti': (14710, 'Efreeti'),
+    'gelugon': (14720, 'Gelugon'),
+    'glabrezu': (14730, 'Glabrezu'),
+    'greater_feyr': (14740, 'GreaterFeyr'),
+    'panther': (14750, 'Panther'),
+    'red_abishai': (14760, 'RedAbishai'),
+    'shambling_mound': (14770, 'ShamblingMound'),
+    'spotted_lion': (14780, 'SpottedLion'),
     # Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
     'zack': (15540, 'Zack'),
     'aocha': (15550, 'Aocha'),
@@ -312,6 +325,7 @@ ART_IDS = {
     'ice_temple_deer': (15760, 'IceTempleDeer'),
     'barbarian_shaman': (15770, 'BarbarianShaman'),
     'aurilite_soarsman': (15780, 'AuriliteSoarsman'),
+    'cult_necromancer': (15790, 'CultNecromancer'),
 }
 # Generic monsters also get a left/right mirrored copy (own id) for per-instance variety. Named NPCs don't.
 FLIPS = {
@@ -445,6 +459,20 @@ FLIPS = {
     'doom_guard': 15350,
     'white_abishai': 15360,
     'polar_bear': 15370,
+    # Battle Square portraits.
+    'aerial_servant': 14800,
+    'bone_scavenger': 14810,
+    'creeping_doom': 14820,
+    'cyclops': 14830,
+    'djinni': 14840,
+    'efreeti': 14850,
+    'gelugon': 14860,
+    'glabrezu': 14870,
+    'greater_feyr': 14880,
+    'panther': 14890,
+    'red_abishai': 14900,
+    'shambling_mound': 14910,
+    'spotted_lion': 14920,
 }
 # Face boxes on the 1200x1384 master, set by eye: (centre x, top of head/hair/crown, bottom of chin/beard).
 # _m/_s are recropped from these (whole head + margin under the chin, like vanilla NPC_6001_m_Terjon);
@@ -533,12 +561,145 @@ def face_crop(master, box, size):
     return master.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize(size, Image.LANCZOS)
 
 
+# Medium framing on the 130 x 150 reference: (horizontal center, top, bottom).
+# None retains the entire painting with its original proportions.
+MEDIUM_FRAMING = {
+    '00welp': (69, 9, 126),
+    '20borarc': (68, 9, 127),
+    '20orcchf': (68, 1, 116),
+    '30beetq': (66, 15, 139),
+    '30oty': (65, 11, 145),
+    '30wolwor': (65, 7, 125),
+    'albion': (67, 3, 100),
+    'arundel': (64, 6, 145),
+    'aurilite_druid_f': (65, 3, 106),
+    'aurilite_druid_m': (65, 0, 109),
+    'aurilite_frosttouch_f': (65, 5, 95),
+    'aurilite_frosttouch_m': (66, 3, 96),
+    'aurilite_postulant_m': (65, 2, 107),
+    'aurilite_ranger_commander': (70, 5, 99),
+    'aurilite_ranger_f': (67, 3, 101),
+    'aurilite_ranger_m': (65, 4, 105),
+    'aurilite_soarsman': (67, 0, 107),
+    'barbarian_shaman': (72, 2, 113),
+    'belhifet': (65, 3, 111),
+    'beodaewn_werewolf': (62, 0, 113),
+    'blanchard_pike': (71, 7, 110),
+    'brogan': (67, 7, 109),
+    'caballus': (70, 11, 91),
+    'caged_fury': None,
+    'cathin': (70, 1, 101),
+    'crystal_golem': (65, 7, 118),
+    'doom_guard': (65, 4, 126),
+    'drill_sergeant': (65, 8, 103),
+    'eboy2': (63, 6, 112),
+    'eldathyn_f': (62, 5, 105),
+    'elytharra': (64, 4, 92),
+    'fisherwoman': (66, 4, 108),
+    'fomorian_giant': (77, 7, 107),
+    'frost_giant': (65, 0, 145),
+    'frost_giant_varB': (66, 0, 146),
+    'gable': (68, 6, 95),
+    'ghotrag': (72, 1, 118),
+    'goblin_elite': (65, 7, 117),
+    'goublika': (66, 1, 118),
+    'high_ritualist': (67, 7, 128),
+    'high_summoner': (70, 5, 113),
+    'histachii': (72, 8, 107),
+    'honest_jon': (67, 0, 116),
+    'ice_golem': (68, 8, 99),
+    'ice_stair_lever': None,
+    'ice_temple_deer': (65, 0, 119),
+    'ice_troll': (76, 10, 123),
+    'iholikan': (64, 5, 110),
+    'illium': (68, 4, 104),
+    'ingrath': (67, 3, 99),
+    'jorun': (69, 10, 129),
+    'kuldahar_painting': None,
+    'lizardman_elite': (64, 0, 117),
+    'master_of_locks': (66, 5, 94),
+    'merchant_stout': (65, 7, 102),
+    'mon_harpy': (69, 12, 118),
+    'mon_minotaur': (65, 1, 121),
+    'mon_mummy_varB': (67, 13, 111),
+    'mon_shadow_varB': (68, 12, 109),
+    'mon_winter_wolf_snow': (65, 8, 126),
+    'mon_wolf_snow': (65, 14, 133),
+    'mon_yuanti_varB': (65, 10, 112),
+    'nickademus': (67, 6, 100),
+    'niles': (65, 3, 100),
+    'olap': (67, 9, 123),
+    'ondabo': (67, 2, 111),
+    'oria': (70, 4, 104),
+    'polar_bear': (65, 7, 116),
+    'pool_dockworker': (65, 7, 76),
+    'pool_dockworker_f': (62, 6, 84),
+    'pool_fisher_young': (64, 7, 82),
+    'pool_fishwife': (67, 10, 85),
+    'pool_kul_elder_m': (65, 5, 126),
+    'pool_merchant_far': (64, 5, 82),
+    'pool_sage': (64, 4, 86),
+    'pool_tempus_priest': (66, 6, 87),
+    'pool_tempus_priestess': (63, 6, 84),
+    'queen_remorhaz': (65, 1, 126),
+    'rahm': (65, 3, 103),
+    'remorhaz': (65, 6, 121),
+    'rengar': (70, 3, 112),
+    'screed': (67, 4, 101),
+    'snow_troll_elite': (65, 0, 119),
+    'talisman_assassin': (69, 2, 107),
+    'talisman_bishop': (66, 0, 106),
+    'talisman_mystic': (67, 0, 102),
+    'talisman_warrior': (65, 4, 95),
+    'talonite_priest': (70, 5, 111),
+    'tarran': (66, 9, 96),
+    'thagro': (66, 4, 117),
+    'urbek': (68, 12, 146),
+    'vghotan': (63, 1, 115),
+    'white_abishai': (65, 0, 118),
+    'winter_wolf': (66, 2, 147),
+    'wyvern': (75, 1, 110),
+    'xhaan': (65, 2, 114),
+    'zack': (64, 1, 102),
+}
+
+
+def medium_crop(image, framing):
+    """Frame the medium icon using coordinates on the 130 x 150 large portrait."""
+    width, height = SIZES['m']
+    if framing is None:
+        box = (0, 0, image.width, image.height)
+    else:
+        center, top, bottom = framing
+        crop_width = min(130.0, (bottom - top) * width / height)
+        left = max(0.0, min(center - crop_width / 2, 130 - crop_width))
+        box = (left * image.width / 130, top * image.height / 150,
+               (left + crop_width) * image.width / 130, bottom * image.height / 150)
+    scale = min(width / (box[2] - box[0]), height / (box[3] - box[1]))
+    size = (round((box[2] - box[0]) * scale), round((box[3] - box[1]) * scale))
+    framed = image.resize(size, Image.LANCZOS, box=box)
+    if size == (width, height):
+        return framed
+    canvas = Image.new('RGBA', (width, height))
+    canvas.paste(framed, ((width - size[0]) // 2, (height - size[1]) // 2))
+    return canvas
+
+
 def recrop(key):
-    """Rewrite art/portraits/<key>/ie_<key>_{m,s}.png from the master (masters live outside the repo: MASTERS dir)."""
-    src = os.path.join(MASTERS, 'ie_%s' % key, 'ie_%s_master.png' % key)
-    m = Image.open(src).convert('RGB')
-    for k in ('m', 's'):
-        face_crop(m, FACE[key], SIZES[k]).save(os.path.join(ART, key, 'ie_%s_%s.png' % (key, k)))
+    """Rebuild the authored medium crop and any existing small face crop."""
+    template = os.path.join(ART, key, 'ie_%s_%%s.png' % key)
+    master = os.path.join(MASTERS, 'ie_%s' % key, 'ie_%s_master.png' % key)
+    # Small face coordinates refer to the 1200 x 1384 master.
+    source = master if key in FACE or os.path.isfile(master) else template % 'big'
+    with Image.open(source) as portrait:
+        image = portrait.convert('RGB')
+    if key in MEDIUM_FRAMING:
+        medium = medium_crop(image, MEDIUM_FRAMING[key])
+    else:
+        medium = face_crop(image, FACE[key], SIZES['m'])
+    medium.save(template % 'm')
+    if key in FACE:
+        face_crop(image, FACE[key], SIZES['s']).save(template % 's')
 
 
 def grey(im):
