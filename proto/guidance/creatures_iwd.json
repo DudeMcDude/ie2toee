@@ -395,7 +395,8 @@
    "classic": [
     "0xe329",
     "0xe359",
-    "0xe369"
+    "0xe369",
+    "0xf029"
    ],
    "ee": [
     "0xec00",
@@ -589,7 +590,8 @@
    "classic": [
     "0xe138",
     "0xf308",
-    "0xe148"
+    "0xe148",
+    "0xe15a"
    ],
    "ee": [
     "0xe24f",
@@ -1098,7 +1100,7 @@
   {
    "id": "barbarian",
    "label": "Northern barbarian",
-   "classic": ["0xf77a"],
+   "classic": ["0xf77a", "0xf78a", "0xf798", "0xe771", "0xe781", "0xe791", "0xe7ac"],
    "ee": [
     "0xe244",
     "0xe245",
@@ -1367,6 +1369,8 @@
   "52yetuh": {"id": "yeti", "label": "Tundra yeti", "proto": 14249, "status": "stand-in", "scale": 85},
   "40ripsis": {"id": "girl", "label": "Girl", "proto": 14001, "status": "stand-in", "track": "class"},
   "40ripbro": {"id": "boy", "label": "Boy", "proto": 14000, "status": "stand-in", "track": "class"},
+  "50isair": {"id": "isair", "label": "Isair", "status": "stand-in", "track": "class"},
+  "50madae": {"id": "madae", "label": "Madae", "status": "stand-in", "track": "class"},
   "41barsha": {"id": "shaman", "label": "Barbarian shaman", "proto": 14000, "status": "stand-in", "track": "class"},
   "41priso5": {"id": "prisoner", "label": "Prisoner", "proto": 14000, "status": "stand-in", "track": "class"},
   "41wyvern": {"id": "wyvern", "label": "Soarsmen", "proto": 14109, "status": "stand-in", "scale": 80},
