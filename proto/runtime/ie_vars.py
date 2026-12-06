@@ -19,6 +19,7 @@ EXT = '.iev'
 
 STORE = {}
 SEEN_OBJECTS = {}  # Transient actor handles, cleared on new game and load.
+OBJECT_TARGETS = {}  # Stable object IDs for SetMyTarget/MyTarget.
 _state = {'token': None, 'hooked': False, 'last_file': None}
 _log = [None]          # optional logger (ie_runtime.log)
 
@@ -54,6 +55,7 @@ def _gv(game, v=None):
 
 def clear(reason=''):
     SEEN_OBJECTS.clear()
+    OBJECT_TARGETS.clear()
     STORE.clear(); _state['token'] = None
     if reason:
         _say('clear (%s)' % reason)
@@ -71,6 +73,7 @@ def _check():
     if STORE:
         _say('store of another game/save dropped (token %r, game %r): %d vars' % (_state['token'], t, len(STORE)))
     SEEN_OBJECTS.clear()
+    OBJECT_TARGETS.clear()
     STORE.clear()
     nt = random.randint(1, 0x7fffffff)
     _state['token'] = nt; _gv(g, nt)
@@ -97,13 +100,16 @@ def items():
 # ------------------------------------------------------------------------------------------------ files
 def dumps():
     import json
-    return json.dumps({'version': VERSION, 'token': _state['token'], 'vars': STORE}, sort_keys=True, indent=0)
+    return json.dumps({'version': VERSION, 'token': _state['token'], 'vars': STORE,
+                       'targets': OBJECT_TARGETS}, sort_keys=True, indent=0)
 
 def loads(text):
     import json
     d = json.loads(text)
     vs = d.get('vars') or {}
     SEEN_OBJECTS.clear()
+    OBJECT_TARGETS.clear()
+    OBJECT_TARGETS.update((str(actor), str(target)) for actor, target in (d.get('targets') or {}).items())
     STORE.clear()
     for k, v in vs.items():
         STORE[str(k)] = int(v)

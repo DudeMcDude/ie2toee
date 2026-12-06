@@ -5,7 +5,7 @@
      ie_creatures.actor_scripts puts the slot right after override (GemRB order)
   2. ie_bake.start_hidden ignores the 'area' slot (the AR1200 goblins left visible and Shawford stay as they were)
   3. runtime: ChangeCurrentScript(""), HideCreature on a missing named target, IWD2 CreateCreature(res, name, pt,
-     face), NearestPC, AnyPCOnMap, town faction for spawned creatures (same rule as ie_bake.factions)
+     face), NearestPC, AnyPCOnMap, and source allegiance for baked and spawned creatures
   4. with the IWD2 data: the converted 1000THMV unhides Swift Thomas only after Jump_Check; 12PHASPN shows Phaen once
      AR1200.BCS has set up the battle (1200_BATTLE_SETUP, PHAEN_SPAWN_TIMER)"""
 import os, sys, json, shutil, subprocess, tempfile, types
@@ -30,7 +30,7 @@ order, area = ie_creatures.actor_scripts({k: '' for k in ie_creatures.SCRIPT_ORD
 check('empty ARE slots: the CRE scripts', order == ['x'] and area is None)
 
 if HAVE_IE:
-    import iefs, ieformats
+    import iefs, ieformats, ie_patrol
     g = iefs.IEGame(IE)
     are = lambda a: ieformats.Are(g.read(a, 'are'))
     a1000, a1200 = are('ar1000'), are('ar1200')
@@ -41,6 +41,12 @@ if HAVE_IE:
     check('AR1200 names no area script, AR1200.BCS is the default',
           a1200.script == '' and a1200.script_or_default('AR1200', lambda n: g.exists(n, 'bcs')) == 'AR1200')
     check('AR1000 keeps its header script', a1000.script_or_default('AR1000', lambda n: True) == 'AR1000')
+    patrols = ie_patrol.Survey(g).run({'AR4101', 'AR3100'})
+    lysara = [r for r in patrols if r['cre'] in ('41lysara', '41lysar2', '41lysar3')]
+    check('all three Lysara retreat scripts stay conditional',
+          len(lysara) == 3 and all(r['bucket'] == 'conditional' for r in lysara))
+    check('Ice Temple priests and Horde Fortress bugbears keep their idle patrols',
+          sum(r['bucket'] == 'fixed_loop' and r['cre'] in ('41priesm', '31bugb00') for r in patrols) == 6)
 else:
     print('SKIP ARE checks (no IWD2 install at %s; set IWD2_DIR)' % IE)
 
@@ -73,6 +79,34 @@ if HAVE_IE:
 for m in ('ie_itemrt', 'ie_bakert', 'ie_cutscene', 'ie_spellrt', 'ie_combat'):
     sys.modules[m] = None
 import ie_runtime as rt
+from unittest.mock import patch
+
+def matches_race(base, subrace, ids):
+    obj = types.SimpleNamespace(stat_level_get={230: base, 285: subrace}.get)
+    return rt.T.Race(None, obj, ids)
+
+with patch.object(rt, 'IN_GAME', True), patch.object(rt, 'stat_race', 230, create=True), \
+        patch.object(rt, 'stat_subrace', 285, create=True):
+    check('Race(HALFLING): true of a halfling and false of a half-elf',
+          matches_race(6, 0, 5) and not matches_race(4, 0, 5))
+    check('Race(DWARF_UNDERDARK): requires the Duergar subrace',
+          matches_race(1, 3, 185) and not matches_race(1, 0, 185))
+
+pile = rt.ScriptPile('AR4100', 'symbolcontainer', (1541, 1737))
+for res in ('41AMULHS', '00RING11'):
+    rt.A.GiveItemCreate(None, res, pile)
+saved = rt.ie_vars.dumps()
+rt.ie_vars.clear()
+rt.ie_vars.loads(saved)
+drops = []
+fake_items = types.SimpleNamespace(make=lambda res, loc: drops.append((res, loc)) or True)
+with patch.object(rt, 'ie_itemrt', fake_items), patch.object(rt, 'location_from_axis', lambda x, y: (x, y), create=True):
+    pile.drop()
+    pile.drop()
+check('frozen soldier loot survives save/reload and releases each item once',
+      sorted(drops) == [('00ring11', rt.ie_to_tile(pile.area,*pile.point)),
+                        ('41amulhs', rt.ie_to_tile(pile.area,*pile.point))])
+rt.ie_vars.clear()
 LOG = []
 rt.log = lambda msg: LOG.append(msg)
 OFF, KOS = 0x10, 0x1
@@ -86,6 +120,9 @@ class Obj(object):
     def object_flag_unset(self, f): self.oflags &= ~f
     def npc_flags_get(self): return self.nflags
     def npc_flag_set(self, f): self.nflags |= f
+    def npc_flag_unset(self, f): self.nflags &= ~f
+    def faction_has(self, value): return value in self.factions
+    def ai_stop_attacking(self): self.attacked = None
     def leader_get(self): return None
     def attack(self, o): self.attacked = o
     def turn_towards(self, o): pass
@@ -113,6 +150,40 @@ rt.IN_GAME, rt.game, rt.OBJ_HANDLE_NULL, rt.ONF_KOS, rt.obj_t_npc, rt.OF_OFF = T
 rt.VARS.clear()
 rt.AREA_MAPS = {'AR1000': 5031, 'AR1200': 5040}
 A, T = rt.A, rt.T
+
+# The Battle Square switch reads the slot of the character who used it.
+second_pc = Obj('second PC')
+arena = rt.Ctx(None, pc, 'battle_square', 'AR4102')
+with patch.object(Game, 'party', [pc, second_pc]):
+    arena.events['Clicked'] = second_pc
+    check('the Battle Square switch identifies the clicking character by party order',
+          T.Clicked(arena, rt.O(arena, 'Player2'))
+          and T.IsPlayerNumber(arena, rt.O(arena, 'LastTrigger'), 2)
+          and not T.IsPlayerNumber(arena, rt.O(arena, 'LastTrigger'), 1)
+          and not T.IsPlayerNumber(arena, second_pc, 0)
+          and not T.IsPlayerNumber(arena, second_pc, 3))
+
+referee = Obj('referee')
+referee_ctx = rt.Ctx(referee, pc, 'battle_square_referee', 'AR4102')
+with patch.dict(OBJS, {second_pc.id: second_pc}):
+    A.SetMyTarget(referee_ctx, second_pc)
+    saved = rt.ie_vars.dumps()
+    rt.ie_vars.clear()
+    rt.ie_vars.loads(saved)
+    check('the referee remembers the reward recipient across a save',
+          rt.O(referee_ctx, 'MyTarget') is second_pc and rt.O(arena, 'MyTarget') is None)
+    A.SetMyTarget(referee_ctx, None)
+    check('clearing MyTarget removes the saved recipient', rt.O(referee_ctx, 'MyTarget') is None)
+
+referee.nflags |= KOS
+visual_spell = types.SimpleNamespace(resref=lambda spell: 'spwi084' if spell == 2084 else None)
+with patch.dict(sys.modules, {'ie_spellrt': visual_spell}):
+    rt.run_script(referee_ctx, [
+        (lambda c: True, [(100, [lambda c: A.ApplySpell(c, referee, 2084),
+                                lambda c: A.SetGlobal(c, 'referee_ready', 'LOCALS', 1)])]),
+    ])
+check('the referee can initialize outside initiative despite the unmapped visual effect',
+      rt.get_var(referee_ctx, 'referee_ready', 'LOCALS') == 1)
 
 # A timed last action followed by Continue must leave the prism ready for
 # the next click once the remaining script blocks have run.
@@ -192,6 +263,7 @@ for rank in (1, 2, 3):
 # A door may poll its script before all named actors have bound on map load.
 guard_ctx = rt.Ctx(None, None, 'AR3001_Door3', 'AR3001')
 check('unresolved door guard is not dead', not T.Dead(guard_ctx, None))
+check('a completed enemy selection can have no remaining target', T.Dead(guard_ctx, None, empty_matches=True))
 check('missing named guard without a death variable is not dead', not T.Dead(guard_ctx, '09_HobDGu'))
 rt.set_var(guard_ctx, 'SPRITE_IS_DEAD09_HobDGu', 'GLOBAL', 1)
 check('the original guard death variable works without a loaded object', T.Dead(guard_ctx, '09_HobDGu'))
@@ -242,24 +314,75 @@ pc.map = 5040
 check('AnyPCOnMap on the party map', T.AnyPCOnMap(rt.Ctx(me, None, 'me', 'AR1200', {})))
 check('AnyPCOnMap: not on another area', not T.AnyPCOnMap(rt.Ctx(me, None, 'me', 'AR1000', {})))
 
-# town faction for runtime spawns == ie_bake.factions for baked actors
-F = rt.IE_TOWN_FACTION
-town = Obj('townie', factions=[9, 12, 0])
-check('spawned townsman (9 12) -> town faction', rt.set_town_faction(town, 'neutral') == [F] and town.factions == (F,))
-gobs = Obj('gobs', factions=[0])
-check('spawned goblin (factionless) stays factionless', rt.set_town_faction(gobs, 'hostile') is None and gobs.factions == ())
-keg = Obj('keg', factions=[])
-check('spawned keg/rat (factionless neutral) stays factionless', rt.set_town_faction(keg, 'neutral') is None and keg.factions == ())
-hos = Obj('hos', factions=[9, 12, 0])
-check('spawned hostile keeps proto factions', rt.set_town_faction(hos, 'hostile') is None and hos.factions == (9, 12))
-import ie_bake
-B = ie_bake.Baker.__new__(ie_bake.Baker)
-row = lambda fac: [''] * 154 + [fac] + [''] * 179
-cases = {14000: '9 12', 14186: '', 14056: '34', 99: '%d 7' % F}
-B.protos = dict((k, row(v)) for k, v in cases.items())
-same = all(B.factions({'proto': k, 'hostility': h}) == rt.town_factions([int(x) for x in v.split()], h)
-           for k, v in cases.items() for h in ('hostile', 'neutral', 'friendly'))
-check('runtime town_factions == ie_bake.factions', same and rt.IE_TOWN_FACTION == ie_bake.IE_TOWN_FACTION)
+# The bake and the runtime share a source-based rule, including saved side changes.
+import ie_allegiance as allegiance
+toee = sys.modules.setdefault('toee', types.ModuleType('toee'))
+toee.ONF_KOS, toee.obj_f_npc_faction = KOS, 363
+reputation = types.ModuleType('ie_targos_reputation')
+reputation.FACTION = 161
+sys.modules['ie_targos_reputation'] = reputation
+cases = [({'ea': 128, 'source_general': 1}, (9, 12)),
+         ({'ea': 255, 'source_general': 1}, (9, 12)),
+         ({'ea': 255, 'source_general': 2}, ()),
+         ({'ea': 1, 'source_general': 1}, (9, 12)),
+         ({'ea': 4, 'source_general': 5}, (34,))]
+for i, (spec, template) in enumerate(cases):
+    actor = Obj('faction fixture %s' % i, factions=template)
+    allegiance.initialize(actor, spec)
+    check('bake matches spawn for source EA %s and template %r' % (spec['ea'], template),
+          actor.factions == tuple(allegiance.baked_factions(spec)))
+check('exact allegiance and range filters distinguish neutral from enemy',
+      allegiance.matches(128, 128) and not allegiance.matches(255, 128)
+      and allegiance.matches(255, 200) and not allegiance.matches(200, 255))
+citizen = Obj('new guard', factions=[9, 12, 161])
+source = dict(ea=128, source_general=1)
+allegiance.initialize(citizen, source)
+check('clears template factions and retains an explicit guard reputation grant',
+      citizen.factions == (allegiance.TOWN_FACTION, 161))
+ctx = rt.Ctx(citizen, None, 'new guard', 'AR1200')
+A.ChangeEnemyAlly(ctx, citizen, 255)
+check('hostile transition drops the reputation faction and updates script triggers',
+      citizen.factions == (allegiance.ENEMY_FACTION,) and citizen.nflags & KOS and T.Allegiance(ctx, citizen, 255))
+check('hostile ChangeEnemyAlly does not order an attack', citizen.attacked is None)
+saved = rt.ie_vars.dumps()
+rt.ie_vars.loads(saved)
+allegiance.initialize(citizen, source, existing=True)
+check('persisted scripted allegiance survives reload', citizen.nflags & KOS and T.Allegiance(ctx, citizen, 255))
+A.ChangeEnemyAlly(ctx, citizen, 128)
+check('neutral transition clears hostility and pursuit', citizen.factions == (allegiance.TOWN_FACTION,)
+      and not citizen.nflags & KOS and citizen.attacked is None and T.Allegiance(ctx, citizen, 128))
+A.Enemy(ctx)
+check('Enemy sets KOS without ordering an attack',
+      citizen.nflags & KOS and T.Allegiance(ctx, citizen, 255) and citizen.attacked is None)
+A.Attack(ctx, pc)
+check('an explicit Attack still orders an attack', citizen.attacked is pc)
+A.ChangeEnemyAlly(ctx, citizen, 128)
+for ref in allegiance.ICE_TEMPLE_LEADERS:
+    spec = dict(ea=128, source_general=5, resref=ref)
+    boss = Obj(ref, factions=[allegiance.TOWN_FACTION])
+    allegiance.initialize(boss, spec, existing=True)
+    check('%s shares the guards faction before dialogue' % ref,
+          boss.factions == tuple(allegiance.baked_factions(spec)) == (allegiance.ENEMY_FACTION,)
+          and allegiance.state(boss)[0] == 128 and not boss.nflags & KOS)
+    allegiance.change(boss, 255)
+    allegiance.initialize(boss, spec, existing=True)
+    check('%s retains hostility after dialogue and reload' % ref,
+          boss.factions == (allegiance.ENEMY_FACTION,)
+          and allegiance.state(boss)[0] == 255 and boss.nflags & KOS)
+A.Ally(ctx)
+check('scripted Ally changes faction and exact EA',
+      citizen.factions == (allegiance.ALLY_FACTION,) and T.Allegiance(ctx, citizen, 4))
+A.SetTeamBit(ctx, 16, 1)
+A.SetTeamBit(ctx, 8, 1)
+A.SetTeamBit(ctx, 16, 0)
+rt.ie_vars.loads(rt.ie_vars.dumps())
+check('source team flags survive reload independently of faction',
+      T.IsTeamBitOn(ctx, 8) and not T.IsTeamBitOn(ctx, 16) and citizen.factions == (allegiance.ALLY_FACTION,))
+old_citizen = Obj('old hostile save', kos=True, factions=(9, 12))
+allegiance.initialize(old_citizen, source, existing=True)
+check('legacy save retains a scripted hostile state while changing factions',
+      old_citizen.factions == (allegiance.ENEMY_FACTION,) and old_citizen.nflags & KOS)
+del sys.modules['ie_targos_reputation']
 
 # talking NPC: heartbeat scripts pause for the duration of the dialogue; timers are not rewritten
 barks = []
@@ -334,10 +457,15 @@ if HAVE_IE:
         r = subprocess.run([sys.executable, os.path.join(HERE, 'ie_dialogue.py'), IE, out, '--strip-directions',
                             '--actor', '12swifth:AR1000:1551::1000thmv,10thomf0',
                             '--actor', '12phaen:AR1200:2395::12phaspn,12phaen0',
+                            '--actor', '41sheri:AR4100:6339:41sheri',
                             '--area-script', 'AR1200:ar1200'], capture_output=True, text=True)
         scr = os.path.join(out, 'modules', 'ToEE', 'scr')
         check('ie_dialogue converts 1000THMV / 12PHASPN / AR1200.BCS', r.returncode == 0 and
               all(os.path.exists(os.path.join(scr, f)) for f in ('ie_bcs_1000thmv.py', 'ie_bcs_12phaspn.py', 'ie_bcs_ar1200_area.py')))
+        with open(os.path.join(scr, 'py06339ie_41sheri.py'), encoding='cp1252') as f:
+            sherincal_dialogue = f.read()
+        check('Sherincal can still accept surrender without using it as a greeting',
+              'ENTRY = None' in sherincal_dialogue and 'StartCutScene(c, "41cPriso")' in sherincal_dialogue)
         sys.path.append(scr)
         import ie_bcs_1000thmv, ie_bcs_10thomf0, ie_bcs_12phaspn, ie_bcs_12phaen0, ie_bcs_ar1200_area
         rt.VARS.clear()

@@ -17,6 +17,13 @@ import iefs, iecre, iescript as S, ieformats as F, ie_rules as R
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GUIDANCE = os.path.join(HERE, 'guidance', 'creatures_iwd.json')
+# IE slot names and the item kinds that actually occupy them. Effect-only
+# creature items can sit in these slots without representing any equipment.
+WORN_SLOTS = {
+    'armor': {'armor'}, 'helmet': {'helmet'}, 'shield': {'shield'},
+    'amulet': {'amulet'}, 'lring': {'ring'}, 'rring': {'ring'},
+    'gloves': {'bracers'}, 'boots': {'boots'}, 'cloak': {'cloak'},
+}
 
 
 def flavor(game):
@@ -348,27 +355,64 @@ class Converter(object):
         return self.ids[f].name(v) or ''
 
     def effects(self, cre):
-        """Permanent effects: the CRE's own plus equip effects of non-droppable (creature-only) items."""
+        """Separate carried gear from creature effects and preserve the source's equipped slots."""
+        from ie_items import KIND
         effs, gear = list(cre.effects), []
         eq = cre.equipped
+        im = self.item_mapper if self.opt.get('gear', 'items') == 'items' else None
+        primary = 'weapon%d' % (cre.selected_weapon + 1) if 0 <= cre.selected_weapon < 4 else None
         for slot, ref in sorted(cre.slots.items()):
-            selected = ref == eq.get('selected_weapon') and slot.startswith('weapon')
-            # Some IWD2 weapon slots contain a loot token with a fixed normal-mode weapon.
-            # Read the actual ITM before converting its abilities, name and enhancement.
-            if cre.rules3e is not None and selected and slot == 'weapon%d' % (cre.selected_weapon + 1) and ref in self.fixed_normal_loot:
+            selected = slot == primary
+            paired_shield = bool(cre.rules3e is not None and primary and slot == 'shield' + primary[-1])
+            # Resolve fixed normal-mode weapon tokens before reading the weapon's properties.
+            original = ref
+            if cre.rules3e is not None and selected and ref in self.fixed_normal_loot:
                 weapon = self.itm(self.fixed_normal_loot[ref])
                 if weapon and any(a['attack_type'] in (1, 2, 4) for a in weapon.abilities):
                     ref = weapon.resref
             it = self.itm(ref)
             if not it:
                 continue
-            if it.flags & 4:            # droppable: real gear (worn, quiver, inventory)
-                gear.append((slot, ref, it))
-            elif slot in eq or selected:   # creature-only item: its equip effects are the creature's abilities
-                effs.extend(it.equip_effects)
-                if selected and \
-                        any(a['attack_type'] in (1, 2, 4) for a in it.abilities):
-                    gear.append((slot, ref, it))   # creature weapon in hand (IWD2 001d4s claws/fists, goblin bows): wield a stand-in
+            kind = KIND.get(it.type)
+            equipped = slot in eq or selected or paired_shield
+            attack_weapon = selected and any(a['attack_type'] in (1, 2, 4) for a in it.abilities)
+            wearable = (attack_weapon
+                        or paired_shield and kind in ('shield', 'weapon')
+                        or slot in WORN_SLOTS and kind in WORN_SLOTS[slot])
+            if kind in ('ring', 'amulet') and max(it.name_id, it.name_unid) <= 0:
+                wearable = False     # unnamed creature-ability carriers
+            if not it.flags & 4 and not (equipped and wearable):
+                if equipped:
+                    effs.extend(it.equip_effects)
+                continue
+            e = im.map(ref) if im else {}
+            if not it.flags & 4 and equipped:
+                # Keep effects that have no equivalent on the converted item.
+                conditions = {c[0] for c in e.get('conds', ())} if e.get('proto') else set()
+                for fx in it.equip_effects:
+                    if fx.opcode in (27, 28, 29, 30) and 'Elemental Resistance' in conditions:
+                        continue
+                    if fx.opcode == 166 and 'Armor Spell Resistance' in conditions:
+                        continue
+                    if fx.opcode in (86, 87, 88, 89) and 'Monster DR All' in conditions:
+                        continue
+                    if fx.opcode == 0 and fx.param2 == 16 and conditions & {'Armor Bonus', 'Armor Enhancement Bonus'}:
+                        continue
+                    effs.append(fx)
+            dest = slot
+            if selected:
+                dest = 'weapon1'
+            elif paired_shield:
+                dest = 'offhand' if kind == 'weapon' else 'shield'
+            elif slot == 'weapon1' and primary in cre.slots:
+                dest = 'weapon_spare'
+            elif slot == 'armor' and it.type == 67:
+                dest = 'robe'
+            elif slot == 'gloves' and it.type in (6, 73):
+                dest = 'bracers'
+            no_loot = not it.flags & 4 or bool(cre.slot_item_flags.get(slot, 0) & 8)
+            new_equip_slot = slot if not it.flags & 4 and not attack_weapon else None
+            gear.append((dest, ref, it, no_loot, e, original if original != ref else None, new_equip_slot))
         return effs, gear
 
     def convert(self, cre, actor=None):
@@ -430,6 +474,7 @@ class Converter(object):
         spec = {'resref': cre.resref, 'track': track, 'family': fam['id'] if fam else None,
                 'anim': '%04x' % cre.animation, 'name_strref': cre.name_strref, 'gender': gender,
                 'alignment': R.align_toee(self.idsname('alignmen', cre.alignment)),
+                'ea': cre.ea, 'source_general': cre.general,
                 'hostility': R.hostility(cre.ea), 'ie': {
                     'hp': cre.max_hp, 'ac': ie_ac, 'thac0': cre.thac0, 'apr': R.apr_ie(cre.attacks), 'levels': cre.levels,
                     'class': cls_name, 'race': race_name, 'str': '%d/%02d' % (cre.str, cre.str_bonus) if cre.str_bonus else cre.str,
@@ -544,7 +589,7 @@ class Converter(object):
             if nat > tnat + 2:
                 spec['natural_ac'] = nat; notes.append('IE AC %d -> natural +%d (template +%d)' % (ie_ac, nat, tnat))
         else:
-            spec['natural_ac'] = 0 if gear and any(g[2].type in (2, 60, 61, 62, 63, 64, 65, 66, 68) for g in gear) else nat
+            spec['natural_ac'] = nat
         spec['ac_3e_target'] = R.ac_3e(ie_ac)
         # ---- attack (CM p.11) and saves (CM p.12)
         ie_ab = R.attack_from_thac0(cre.thac0) if r3 is None else r3["bab"]
@@ -570,6 +615,20 @@ class Converter(object):
         spec['save_bonus'] = bonus
         # ---- defences
         conds = []
+        # These source trolls use minimum HP to stage regeneration. The
+        # Temple+ troll prototype already implements that combat behavior.
+        if (invuln and spec['family'] == 'troll'
+                and cre.resref.lower() in ('30troll', '41troice', '41trosno')
+                and 'Monster Regeneration 5' in trow):
+            invuln = False
+            regen = None
+            spec['native_troll_regeneration'] = True
+            notes.append('Use native troll regeneration in place of IE minimum HP and healing')
+        if invuln and cre.resref.lower() in ('41oria', '41oria2', '41oria3'):
+            # The source HP floor keeps Oria alive for her scripted retreat.
+            # She must still take damage to reach the retreat threshold.
+            invuln = False
+            spec['minimum_hp'] = max(e.param1 for e in effs if e.opcode == 208)
         spec['invulnerable'] = invuln
         if invuln and self.opt['plot_minimum_hp'] == 'invulnerable':
             notes.append('IE minimum-HP effect (op 208): ambient/plot creature -> invulnerable, DR/regen dropped (ADJ-14)')
@@ -612,29 +671,25 @@ class Converter(object):
         # ---- gear
         items = []
         ib = self.gd.g['items']
-        im = self.item_mapper
-        for slot, ref, it in gear:
+        for slot, ref, it, no_loot, e, weapon_token, new_equip_slot in gear:
             pid2 = None
-            if im is not None and self.opt.get('gear', 'items') == 'items':     # ITEMS phase: real converted items
-                e = im.map(ref)
-                if e.get('rt_empty'):
-                    continue
-                if e.get('proto'):
-                    use = e.get('res') or ref
-                    src = im._itm(use) if hasattr(im, '_itm') else None
-                    row = {'slot': slot, 'proto': e['proto'], 'res': use, 'ie_type': (src.type_name if src else it.type_name),
-                           'enchantment': (src.enchantment if src else it.enchantment), 'status': e['status']}
-                    if e.get('rt_token'):
-                        row['rt_token'] = e['rt_token']
-                    # Undroppable IE items (creature weapons like 001d4s) must not appear as corpse loot.
-                    droppable = bool(it.flags & 4) if isinstance(it.flags, int) else ('droppable' in (it.flags or []))
-                    if not droppable:
-                        row['no_loot'] = True
-                    items.append(row)
-                    original = cre.slots.get(slot)
-                    if original and original != ref and self.fixed_normal_loot.get(original) == ref:
-                        items[-1]['weapon_token'] = original
-                    continue
+            if e.get('rt_empty'):
+                continue
+            if e.get('proto'):
+                use = e.get('res') or ref
+                src = self.item_mapper._itm(use)
+                row = {'slot': slot, 'proto': e['proto'], 'res': use, 'ie_type': (src.type_name if src else it.type_name),
+                       'enchantment': (src.enchantment if src else it.enchantment), 'status': e['status']}
+                if e.get('rt_token'):
+                    row['rt_token'] = e['rt_token']
+                if weapon_token:
+                    row['weapon_token'] = weapon_token
+                if no_loot:
+                    row['no_loot'] = True
+                if new_equip_slot:
+                    row['new_equip_slot'] = new_equip_slot
+                items.append(row)
+                continue
             if it.type == 2:
                 pid2 = ib['armor_by_anim'].get(it.anim.upper())
             if pid2 is None and it.flags & 2:
@@ -642,15 +697,26 @@ class Converter(object):
             if pid2 is None:
                 pid2 = ib['by_type'].get(str(it.type))
             if pid2:
-                items.append({'slot': slot, 'proto': pid2, 'ie_type': it.type_name, 'enchantment': it.enchantment})
+                row = {'slot': slot, 'proto': pid2, 'ie_type': it.type_name, 'enchantment': it.enchantment}
+                if no_loot:
+                    row['no_loot'] = True
+                if new_equip_slot:
+                    row['new_equip_slot'] = new_equip_slot
+                items.append(row)
             else:
                 notes.append('item %s (%s) not converted' % (ref, it.type_name))
-        if track == 'class' and not any(i['ie_type'] in ('armor', 'robe') for i in items):
+        if not (track == 'monster' and o['track_a_stats'] == 'srd') and any(i['slot'] == 'armor' for i in items):
+            spec['natural_ac'] = 0
+        if track == 'class' and not any(i['slot'] in ('armor', 'robe') for i in items):
             garb = self.gd.cb.get('default_garb') or []
-            if garb:
+            robe = self.gd.cb.get('default_robes_by_creature', {}).get(cre.resref)
+            if robe:
+                items.append({'slot': 'robe', 'proto': robe, 'ie_type': 'robe',
+                              'enchantment': 0, 'no_loot': True})
+            elif garb:
                 h = sum(bytearray(cre.resref.encode('latin-1'))) + cre.colors.get('major', 0)
                 items.append({'slot': 'armor', 'proto': garb[h % len(garb)], 'ie_type': 'garb (default)', 'enchantment': 0})
-            if self.gd.cb.get('default_boots'):
+            if self.gd.cb.get('default_boots') and not any(i['slot'] == 'boots' for i in items):
                 items.append({'slot': 'boots', 'proto': self.gd.cb['default_boots'], 'ie_type': 'boots (default)', 'enchantment': 0})
         # kegs / bridge supports (family mesh, e.g. barrel 11013) stand on proto 14000 only for stats.
         # The proto's PC mesh would trip the garb pass below and fill the inventory with clothes.
@@ -694,6 +760,7 @@ class Converter(object):
         # IWD2 archers switch sets when an enemy closes. Their non-droppable
         # melee weapon is absent from ordinary inventory/loot conversion.
         ranged = self.itm(cre.equipped.get('selected_weapon')) if r3 is not None and cre.equipped.get('selected_weapon') else None
+        im = self.item_mapper
         if im and ranged and any(a['attack_type'] in (2, 4) for a in ranged.abilities):
             for slot, ref in sorted(cre.slots.items()):
                 if not slot.startswith('weapon') or ref == ranged.resref:
@@ -1151,6 +1218,25 @@ MONSTER_FAMILY.update(dict.fromkeys('41abishw 41wabish'.split(), 'white_abishai'
 MONSTER_POOLS['polar_bear'] = ((14640, 15370), ())
 MONSTER_FAMILY['41bearpo'] = 'polar_bear'
 
+# AR4102 Battle Square. All difficulty tiers of each creature share its art.
+for family, base, flipped, refs in (
+    ('aerial_servant', 14660, 14800, ('41saserv',)),
+    ('bone_scavenger', 14670, 14810, ('41sbsc',)),
+    ('creeping_doom', 14680, 14820, ('41scrd',)),
+    ('cyclops', 14690, 14830, ('41scyc', '41sdcyc', '41sscyc')),
+    ('djinni', 14700, 14840, ('41sdji',)),
+    ('efreeti', 14710, 14850, ('41sefret',)),
+    ('gelugon', 14720, 14860, ('41spitfi',)),
+    ('glabrezu', 14730, 14870, ('41sglb', '41sdglb', '41ssglb', '41sshglb')),
+    ('greater_feyr', 14740, 14880, ('41sgfyr', '41sdhrp', '41sshhrp', '41sshrp')),
+    ('panther', 14750, 14890, ('41spnt',)),
+    ('red_abishai', 14760, 14900, ('41sraba', '41sdraba', '41ssraba', '41sshrab')),
+    ('shambling_mound', 14770, 14910, ('41sshm',)),
+    ('spotted_lion', 14780, 14920, ('41sslon',)),
+):
+    MONSTER_POOLS[family] = ((base, flipped), ())
+    MONSTER_FAMILY.update(dict.fromkeys(refs, family))
+
 # Chapter 2 batch 2: named Ice Wall / Ice Temple characters (unique, no flip)
 PORTRAITS.update({
     '41zack': 15540,
@@ -1175,6 +1261,8 @@ PORTRAITS.update({
     '41deer': 15760,
     '41barsha': 15770, '41rbasha': 15770,
     '41wyvern': 15780, '41rwyver': 15780,
+    '41necrom': 15790,
+    '41rnecro': 15790,
     '41bishop': 15670,
     '41mystic': 14380,
     '41warrio': 14390,
@@ -1234,8 +1322,14 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
     cv = Converter(game, tx, options, tp_root=tp_root)
     a = F.Are(game.read(area, 'are'))
     specs, names, dlg_args, used = [], {}, [], set()
+    script_piles = {}
     gen = [int(re.sub(r'\D', '', area) or 0) % 7] * 2   # per-area offset so adjacent maps start on different faces
     for i, act in enumerate(a.actors):
+        # This ARE placement borrows a deer CRE solely to hold the frozen soldiers' loot.
+        if (area.upper(), act['name'].lower(), act['cre'].lower()) == ('AR4100', 'symbolcontainer', '41deer'):
+            script_piles[act['name'].lower()] = (act['x'], act['y'])
+            specs.append({'actor': act['name'], 'resref': act['cre'], 'status': 'script_pile'})
+            continue
         try:
             data = act['embedded_cre'] or game.read(act['cre'], 'cre')
             cre = iecre.Cre(data, act['cre'])
@@ -1246,6 +1340,8 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
             specs.append({'actor': act['name'], 'resref': act['cre'], 'status': 'skipped', 'reason': why}); continue
         s = cv.convert(cre, act)
         s.update(actor=act['name'], x=act['x'], y=act['y'], orient=act['orient'], schedule=act['schedule'])
+        if area.upper() == 'AR4100' and s.get('family') == 'ice_stair_lever' and s['status'] == 'ok':
+            s['recovered_model'] = True  # Append the recovered props to preserve existing map object IDs.
         if a.difficulty_thresholds and act['difficulty_mask'] not in (0, 7):
             s['area_spawn'] = (area.upper(), act['difficulty_mask']) + a.difficulty_thresholds
         fx = cv.gd.g.get('spawn_fix', {}).get('%s/%s/%s' % (area.upper(), act['name'], act['cre'].lower()))
@@ -1289,15 +1385,18 @@ def convert_area(game, toee_root, out, area, name_base=27000, options=None, scri
     elif os.path.exists(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower())):
         os.remove(os.path.join(mesd, 'ie2toee_%s.mes' % area.lower()))
     keep = ('actor', 'recovered_model', 'resref', 'status', 'track', 'family', 'anim', 'proto', 'model', 'scale', 'x', 'y', 'orient', 'gender',
-            'alignment', 'hostility', 'abilities', 'levels', 'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus',
-            'save_bonus', 'conditions', 'dead', 'no_flee', 'invulnerable', 'ident', 'cr', 'items', 'spells', 'ai_strategy', 'name_id',
-            'script_id', 'schedule', 'portrait', 'difficulty', 'feats', 'skills', 'mesh', 'hidden', 'area_script', 'area_spawn', 'death_counters', 'melee_backup')
+            'alignment', 'ea', 'source_general', 'hostility', 'abilities', 'levels', 'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus',
+            'save_bonus', 'conditions', 'dead', 'no_flee', 'invulnerable', 'minimum_hp', 'ident', 'cr', 'items', 'spells', 'ai_strategy', 'name_id',
+            'script_id', 'schedule', 'portrait', 'difficulty', 'feats', 'skills', 'mesh', 'hidden', 'area_script', 'area_spawn', 'death_counters', 'melee_backup',
+            'native_troll_regeneration')
     py = ['# Generated by ie2toee ie_creatures.py from the player\'s own IE install. Do not distribute.',
           'AREA = %r' % area.upper(), 'CREATURES = [']
     for s in specs:
         if s.get('status') == 'ok':
             py.append('    %r,' % {k: s[k] for k in keep if k in s})
     py.append(']')
+    if script_piles:
+        py.append('SCRIPT_PILES = %r' % script_piles)
     open(os.path.join(out, 'ie_creatures_%s.py' % area.lower()), 'w').write('\n'.join(py) + '\n')
     open(os.path.join(out, 'dialogue_actors.txt'), 'w').write(''.join('--actor %s\n' % a for a in dlg_args))
     json.dump({'area': area, 'flavor': cv.fl, 'options': cv.opt, 'creatures': specs}, open(
@@ -1316,6 +1415,36 @@ def spawnable_pool(resref, gender=None):
     return list((up if r in MONSTER_UPGRADED else ()) or normal)
 
 
+CRYSTAL_GOLEM_PROTO = 14975
+ICE_GOLEM_CHAMPION_PROTO = 14974
+
+
+def crystal_golem_template(protos):
+    """Use the Juggernaut's body without its boss abilities on the IWD2 crystal golem."""
+    return golem_template(protos, CRYSTAL_GOLEM_PROTO, {
+        'Monster DR Magic': ['Monster Energy Resistance', 'Slashing', '20'],
+        'Monster Fast Healing': ['Monster Energy Resistance', 'Piercing', '20'],
+    })
+
+
+def ice_golem_champion_template(protos):
+    """The ice temple champion keeps its converted CRE defenses."""
+    return golem_template(protos, ICE_GOLEM_CHAMPION_PROTO, {})
+
+
+def golem_template(protos, proto, replacements):
+    row = list(protos[14244])
+    row[0] = str(proto)
+    template_conditions = ('Monster DR Magic', 'Monster Fast Healing', 'Monster Juggernaut',
+                           'Monster Spell Resistance')
+    for i in range(168, 228, 3):
+        if row[i] in template_conditions:
+            row[i:i + 3] = replacements.get(row[i], ['', '', ''])
+    if proto in protos and protos[proto] != row:
+        raise ValueError('Golem prototype %d is already in use' % proto)
+    return row
+
+
 def mesh_protos(toee, specs, out):
     """A critter on a foreign mesh (IWD2 kegs: barrel) gets its own critter proto: a copy of its proto row with the
     model column swapped, in an additive rules/protos/*.tab (Temple+ ProtoSystem). Swapping obj_f_base_mesh at runtime
@@ -1324,12 +1453,26 @@ def mesh_protos(toee, specs, out):
     specs = list(specs)
     if any(s.get('proto') == ie_missing_model.PROTO for s in specs):
         ie_missing_model.write_assets(toee, out)
+    for resref, pid, make_template, name in (
+            ('41golemc', CRYSTAL_GOLEM_PROTO, crystal_golem_template, 'crystal_golem'),
+            ('41goleic', ICE_GOLEM_CHAMPION_PROTO, ice_golem_champion_template, 'ice_golem_champion')):
+        golems = [s for s in specs if s.get('resref', '').lower() == resref and s.get('proto') in (14244, pid)]
+        if not golems:
+            continue
+        row = make_template(toee.protos)
+        toee.protos[pid] = row
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'ie2toee_' + name + '.tab'), 'w', encoding='latin-1') as f:
+            f.write('\t'.join(row).rstrip('\r\n') + '\n')
+        for golem in golems:
+            golem['proto'] = pid
     for s in specs:
         if not s.get('mesh') or s.get('proto') not in toee.protos:
             continue
         key = (int(s['proto']), int(s['mesh']))
         pid = 14000 + (key[0] * 31 + key[1] * 7) % 1000
-        while pid == ie_missing_model.PROTO or (pid in toee.protos and toee.protos[pid][34].strip() != str(key[1])):
+        while (pid in (ie_missing_model.PROTO, CRYSTAL_GOLEM_PROTO, ICE_GOLEM_CHAMPION_PROTO)
+               or (pid in toee.protos and toee.protos[pid][34].strip() != str(key[1]))):
             pid = 14000 + (pid - 14000 + 1) % 1000
         if pid not in toee.protos:
             row = list(toee.protos[key[0]]); row[0] = str(pid); row[34] = str(key[1])
@@ -1403,7 +1546,7 @@ def convert_spawnables(game, toee_root, out, areas, scr_dirs=(), name_base=20300
             # Save files contain numeric description and script IDs. Give CREs
             # introduced by later maps slots after the original sorted block.
             appended.extend(sorted(refs - existing))
-    keep = ('resref', 'recovered_model', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'hostility', 'abilities', 'levels',
+    keep = ('resref', 'recovered_model', 'family', 'proto', 'model', 'scale', 'gender', 'alignment', 'ea', 'source_general', 'hostility', 'abilities', 'levels',
             'monster_hd', 'hp', 'natural_ac', 'bab', 'to_hit_bonus', 'save_bonus', 'conditions', 'no_flee', 'cr', 'items',
             'spells', 'ai_strategy', 'name_id', 'portrait', 'portrait_pool', 'difficulty', 'feats', 'skills', 'mesh', 'ident',
             'script_id', 'dead', 'melee_backup')

@@ -152,15 +152,44 @@ QUEST_TITLES = {
     34218: 'The Shard\'s Bargain',
     352: 'The Expedition to Kuldahar',
 }
+IWD2_ICE_TEMPLE_QUESTS = {
+    24120: (140, 'Rescue Nathaniel'),
+    24121: (141, 'Cathin and the Prison Key'),
+    24148: (142, 'The Ice Temple Treasury'),
+    24156: (143, "Lysara's Journal"),
+    31584: (144, 'Xhaan and the White Abishai'),
+    18557: (145, "Auril's Altar"),
+    31895: (146, "Oria's Staff"),
+    24159: (147, 'The Three High Priestesses'),
+    24165: (148, "Nathaniel's Departure"),
+    24160: (149, 'Open the Western Pass'),
+}
+# These IDs match the existing preview's save-backed quest slots.
+IWD2_LEGACY_QUESTS = (
+    466, 467, 739, 745, 754, 792, 800, 802, 1346, 1350, 1438, 1439, 1476,
+    1477, 1478, 1479, 1505, 1506, 1548, 2568, 2569, 2571, 6594, 7239, 7424,
+    7425, 10633, 10634, 10636, 10779, 10780, 10781, 10782, 10783, 10784,
+    11522, 11565, 12735, 12736, 12737, 12738, 14622, 14725, 14822, 15154,
+    15159, 15164, 15592, 15593, 15595,
+)
 
 # IWD regions by area-resref prefix -> (ToEE area id, name) for the logbook's location label. Default: Easthaven.
 LOGBOOK_AREAS = {'AR1': (1, 'Easthaven'), 'AR2': (3, 'Kuldahar')}
+IWD2_LOGBOOK_AREAS = {'AR1': (1, 'Targos'), 'AR4': (3, 'Ice Temple')}
 # The logbook's tabs (temple.dll) are fixed: area 1 -> tab {11} (vanilla "Hommlet"), area 3 -> tab {12} ("Nulb"),
 # everything else -> {13} ("Other"); their labels are mes/logbook_ui_quests_text.mes. Ids 1/3 are reused above.
 LOGBOOK_TABS = {1: 11, 3: 12}
 
-def logbook_area(area):
-    return LOGBOOK_AREAS.get(area[:3], LOGBOOK_AREAS['AR1'])
+def logbook_area(area, labels=LOGBOOK_AREAS):
+    return labels.get(area[:3], labels['AR1'])
+
+def journal_rows(strref, quest, text, titles):
+    body = subst(text(strref), False).replace('{', '(').replace('}', ')')
+    paragraphs = [line.strip() for line in body.splitlines() if line.strip()]
+    title = titles.get(strref) or (paragraphs[0] if paragraphs else 'Journal')
+    if len(title) > 60:
+        title = title[:57].rsplit(' ', 1)[0] + '...'
+    return ['{%d}{%s}' % (quest, title), '{%d}{%s}' % (quest + 200, cap_desc(' '.join(paragraphs)))]
 
 def merge_journals(journals, origin, text, jvars=None, jerase=None):
     """IE has one journal entry per step; ToEE one quest per id. A solved ('done') entry joins an opening ('quest')
@@ -322,6 +351,10 @@ class DlgConv(object):
         targets = set(t['next_state'] for t in d.transitions if not t['end'] and (t['next_dlg'] or resref) == resref)
         roots = [si for si, s in enumerate(d.states) if s['trigger'] is None and si not in targets]
         entry = base + (roots[0] + 1) * st if roots else None
+        if resref == '41sheri':
+            # The apparent root is the scripted surrender response. A failed
+            # random check on the repeat greetings must not send PCs to prison.
+            entry = None
         return out_lines, funcs, states, entry
 
 # cutscene classes (shai 11-02): a cutscene that only turns actors and starts one dialogue is a plain scripted dialogue
@@ -356,6 +389,10 @@ def bcs_module(game, ids, resref, ident, area, gen):
         src.append('CHECKS_DOOR_FLAGS = True\n')
     if any(t.name.lower() == 'isoverme' for trig, _ in b.blocks for t in trig):
         src.append('CHECKS_REGION_OCCUPANTS = True\n')
+    if area.upper() == 'AR4102' and resref.lower() == '41pares1':
+        # The click selects a contestant. The original door script enters
+        # the arena on the next script tick after that state change.
+        src.append('POLL_AREA_STATE = ("battlesquareactive", -1)\n')
     # Opposite sides of the fortress gate share a global. The locked side
     # needs to evaluate its original unlock response even before anyone clicks.
     for trig, resp in b.blocks:
@@ -426,6 +463,7 @@ def main():
     ap.add_argument('--barks-sid', type=int, default=1499, help='dialog script id of the speech-bubble file (dlg/NNNNNie_barks.dlg)')
     ap.add_argument('--quest-base', type=int, default=120, help='first ToEE quest id for IE journal entries (vanilla: 0-60)')
     ap.add_argument('--journal-late', action='append', default=[], help='AREA whose journal entries get quest slots last')
+    ap.add_argument('--iwd2-logbook', action='store_true', help='use the IWD2 quest slots and region labels')
     ap.add_argument('--quest-max', type=int, default=199, help='last one (the logbook has 200 quests)')
     import json, sys
     args = json.load(sys.stdin) if sys.argv[1:] == ['--args-from-stdin'] else None
@@ -570,39 +608,38 @@ def main():
     w(os.path.join(scr, 'ie_strings.py'), HEADER + 'STRINGS = {\n%s\n}\n' %
       '\n'.join('    %d: %s,' % (r, pystr(subst(text(r), False))) for r in sorted(strrefs)) + 'BARKS_SID = %d\n' % a.barks_sid)
     # journal entries -> ToEE logbook quests (mes/gamequestlog.mes: title at id, description at id + 200)
-    qids = list(range(a.quest_base, a.quest_max + 1)); jmap = {}; jl = []
     merged = merge_journals(journals, origin, text, jvars, jerase)
-    # journal slots by strref, but entries first seen in a --journal-late area come after all the others, so areas
-    # appended to a converter's list (IWD2: AR1007, AR1101-1107) cannot push the earlier areas' entries (Shawford's
-    # chain, Isher, Caulder) out of the 50 slots, and the earlier ones keep their quest ids (saves)
-    late = set(x.upper() for x in a.journal_late)
-    for r in sorted((r for r in journals if r not in merged), key=lambda r: (jarea.get(r, '') in late, r)):
-        if not qids:
-            print('warning: more journal entries than quest slots %d..%d: %d dropped' % (a.quest_base, a.quest_max, len(journals) - len(jmap)))
-            break
-        q = qids.pop(0); body = subst(text(r), False).replace('{', '(').replace('}', ')')
-        lines_ = [x.strip() for x in body.replace('\r', '').split('\n') if x.strip()]
-        title = QUEST_TITLES.get(r) or (lines_[0] if lines_ else 'Journal')
-        if len(title) > 60:
-            title = title[:57].rsplit(' ', 1)[0] + '...'
-        jmap[r] = (q, journals[r])
-        jl += ['{%d}{%s}' % (q, title), '{%d}{%s}' % (q + 200, cap_desc(' '.join(lines_)))]
+    if a.iwd2_logbook:
+        titles = {r: title for r, (_, title) in IWD2_ICE_TEMPLE_QUESTS.items()}
+        jmap = {r: (q, journals.get(r, 'quest')) for q, r in enumerate(IWD2_LEGACY_QUESTS, 150) if text(r)}
+        jmap.update({r: (q, journals[r]) for r, (q, _) in IWD2_ICE_TEMPLE_QUESTS.items() if r in journals})
+    else:
+        late = set(x.upper() for x in a.journal_late)
+        titles = QUEST_TITLES
+        refs = sorted((r for r in journals if r not in merged), key=lambda r: (jarea.get(r, '') in late, r))
+        jmap = {r: (q, journals[r]) for q, r in zip(range(a.quest_base, a.quest_max + 1), refs)}
+    labels = IWD2_LOGBOOK_AREAS if a.iwd2_logbook else LOGBOOK_AREAS
+    jl = []
+    qarea = {}
+    for r, (q, _) in jmap.items():
+        jl += journal_rows(r, q, text, titles)
+        qarea[q] = logbook_area(jarea.get(r, ''), labels)[0]
     for r, (o, how) in sorted(merged.items()):
-        if o in jmap:
+        if r not in jmap and o in jmap:
             jmap[r] = (jmap[o][0], journals[r])
+    omitted = journals.keys() - jmap.keys()
+    if omitted:
+        print('warning: not enough logbook quest slots: %d journal entries omitted' % len(omitted))
     rep['journal_merged'] = dict((r, list(merged[r])) for r in merged if r in jmap)
     w(os.path.join(scr, 'ie_journal.py'), HEADER + 'JOURNAL = %r   # strref -> (ToEE quest id, kind)\n' % jmap)
     with open(os.path.join(a.out, 'journal_snippets.txt'), 'w', encoding='cp1252', errors='replace') as f:
-        f.write('# mes/gamequestlog.mes\n' + '\n'.join(l for l in jl if True) + '\n')
-        qarea = {}      # quest -> logbook area: the opening entry's IE area (where its dialogue/script lives)
-        for r, (q, k) in jmap.items():
-            if r not in merged:
-                qarea[q] = logbook_area(jarea.get(r, ''))[0]
+        f.write('# mes/gamequestlog.mes\n' + '\n'.join(jl) + '\n')
         f.write('# rules/gamequest.mes\n' + '\n'.join('{%d}{%d}' % (q, qarea.get(q, 1)) for q in sorted(qarea)) + '\n')
         # the logbook's location label is the area's name in mes/gamearea.mes (vanilla 1 = Hommlet, 2 = Moathouse...);
         # the IWD module has no use for ToEE's areas, so their ids are renamed to IWD's regions
-        f.write('# mes/gamearea.mes\n' + '\n'.join('{%d}{0, 0, 0, 0 /%s/%s}' % (i, n, n.upper()) for i, n in sorted(set(LOGBOOK_AREAS.values()))) + '\n')
-        f.write('# mes/logbook_ui_quests_text.mes\n' + '\n'.join('{%d}{%s}' % (LOGBOOK_TABS[i], n) for i, n in sorted(set(LOGBOOK_AREAS.values()))) + '\n')
+        area_labels = sorted(set(labels.values()))
+        f.write('# mes/gamearea.mes\n' + '\n'.join('{%d}{0, 0, 0, 0 /%s/%s}' % (i, n, n.upper()) for i, n in area_labels) + '\n')
+        f.write('# mes/logbook_ui_quests_text.mes\n' + '\n'.join('{%d}{%s}' % (LOGBOOK_TABS[i], n) for i, n in area_labels) + '\n')
     rep['journal'] = len(jmap)
     am = {}; pl = {}
     for spec in a.area_map:     # AREA:MAP[:cx,cy]

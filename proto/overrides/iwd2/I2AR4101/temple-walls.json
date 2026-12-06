@@ -1,0 +1,14 @@
+{
+  "format": "templeplus-dm-tile-edits",
+  "version": 1,
+  "map_name": "I2AR4101",
+  "map_id": 5149,
+  "description": "Make the solid walls at search-map cells (73-75,146) and (87,177-178) block attacks. The edits preserve the existing walkable subtiles and door masks.",
+  "tiles": [
+    {"x": 507, "y": 473, "before": 132907008, "set": 253952, "clear": 130023424},
+    {"x": 506, "y": 474, "before": 1078784, "set": 2048, "clear": 1048576},
+    {"x": 507, "y": 474, "before": 4153344, "set": 5632, "clear": 2883584},
+    {"x": 515, "y": 492, "before": 133693440, "set": 150528, "clear": 77070336},
+    {"x": 516, "y": 492, "before": 2097152, "set": 4096, "clear": 2097152}
+  ]
+}

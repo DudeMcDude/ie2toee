@@ -20,17 +20,11 @@ import argparse, json, math, os, shutil, struct, sys, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toeemob as T
+from runtime import ie_allegiance
 
 NS = uuid.UUID('6f1c1d1e-2b9a-5e2e-8a6f-1e2b70ee0000')     # ie2toee bake namespace (uuid5 seeds)
 
-# ToEE decides friend or foe between NPCs by obj_f_npc_faction (Temple+ critter.cpp IsFriendly / NpcAllegianceShared:
-# shared faction, or both factionless; the array ends at the first 0). Converted townsfolk used to keep their template
-# proto's ToEE factions (14000.. "9 12" = Hommlet). Every non-hostile IE actor whose template has factions gets this one
-# instead, so the IE town is one ToEE side (its members help each other, AlertAllies), never shared with the hostile
-# (EA >= EVILCUTOFF) actors, which keep their factionless monster protos. Factionless neutrals (kegs on a barrel mesh,
-# rats) stay factionless so KOS monsters do not go after them (Temple+ WillKos skips factionless NPCs).
-IE_TOWN_FACTION = 160      # unused by vanilla protos.tab (1-34, 150)
-SHAENGARNE_COMPANY = 101
+SHAENGARNE_COMPANY = ie_allegiance.ENEMY_FACTION
 # The first Shaengarne preview baked only these CREs in ARE order. Installing
 # the expanded bridge over it leaves their old .mob files alongside the new ones.
 EARLY_BRIDGE_CRES = frozenset('20orca3 20orca4 20orcach 20orcshm 20orcw3 20orcw4 21anivil 21elfmge 21ogr 21orcace 21orcelt 21verb 21xuki'.split())
@@ -78,7 +72,7 @@ OCOF_LOCKED = 0x1      # ContainerFlag.LOCKED
 CLASS_STAT = {'barbarian': 7, 'bard': 8, 'cleric': 9, 'druid': 10, 'fighter': 11, 'monk': 12, 'paladin': 13,
               'ranger': 14, 'rogue': 15, 'sorcerer': 16, 'wizard': 17}
 WEAR_SLOT = {'helmet': 0, 'amulet': 1, 'gloves': 2, 'weapon1': 3, 'shield': 11, 'armor': 5, 'lring': 6, 'rring': 7,
-             'boots': 8, 'quiver1': 9, 'cloak': 10}
+             'boots': 8, 'quiver1': 9, 'cloak': 10, 'robe': 12, 'bracers': 13, 'offhand': 4}
 SAN = {'san_dialog': 9, 'san_first_heartbeat': 10, 'san_dying': 12, 'san_enter_combat': 13, 'san_start_combat': 15,
        'san_heartbeat': 19}
 ITEM_OF = OF['FLAT'] | OF['SEE_THROUGH'] | OF['SHOOT_THROUGH'] | OF['NO_BLOCK'] | OF['INVENTORY']   # vanilla 0x1434
@@ -148,6 +142,12 @@ class Baker(object):
         self.items = load_py(a.items)['ITEMS'] if a.items else {}
         self.containers = (load_py(a.items).get('CONTAINERS') or {}).get(self.area, []) if a.items else []
         self.specs = load_py(a.specs)['CREATURES'] if a.specs else []
+        from ie_creatures import (CRYSTAL_GOLEM_PROTO, ICE_GOLEM_CHAMPION_PROTO,
+                                  crystal_golem_template, ice_golem_champion_template)
+        for pid, make_template in ((CRYSTAL_GOLEM_PROTO, crystal_golem_template),
+                                   (ICE_GOLEM_CHAMPION_PROTO, ice_golem_champion_template)):
+            if any(s['proto'] == pid for s in self.specs):
+                self.protos[pid] = make_template(self.protos)
         import ie_missing_model
         if any(s['proto'] == ie_missing_model.PROTO for s in self.specs):
             ie_missing_model.register(self.protos)
@@ -195,7 +195,8 @@ class Baker(object):
             if e.get('c'):
                 self.runtime[T.guid_name(o.id)] = {'k': 'item', 'res': res.lower()}
         elif no_loot:
-            o.set('item_flags', item_instance_flags(self.proto_flags(pid, 50, OIF, 'OIF_'), no_loot=True))
+            o.set('item_flags', item_instance_flags(self.proto_flags(pid, 50, OIF, 'OIF_'), no_loot=True,
+                                                    is_weapon=(T.OBJ_TYPES[otype] == 'weapon')))
         self.mobs.append(o)
         self.report['items'] += 1
         return o
@@ -208,6 +209,8 @@ class Baker(object):
         flags = CRITTER_OF | self.proto_flags(s['proto'], 20, OF, 'OF_')
         if s.get('family') == 'altar_voice':
             flags |= OF['DONTDRAW'] | OF['CLICK_THROUGH'] | OF['NO_BLOCK'] | OF['INVULNERABLE']
+        elif s.get('family') == 'ice_stair_lever':
+            flags |= OF['NO_BLOCK']
         if s.get('invulnerable'):
             flags |= OF['INVULNERABLE']
         if s.get('hidden') or (s.get('actor') or '').lower() in getattr(self, 'hidden', ()):
@@ -218,12 +221,12 @@ class Baker(object):
             o.set('rotation', ie_rotation(s['orient']))
         o.set('critter_teleport_dest', T.location(u, v))
         o.set('npc_standpoints', standpoints(self.a.map_id, u, v))
-        npc_flags = self.proto_flags(s['proto'], 152, ONF, 'ONF_')
+        npc_flags = self.proto_flags(s['proto'], 152, ONF, 'ONF_') & ~ONF['KOS_OVERRIDE']
         if s.get('hostility') == 'hostile':
             npc_flags |= ONF['KOS']
         else:
             npc_flags &= ~ONF['KOS']
-        if s.get('family') in ('keg', 'bridge_support', 'altar_voice'):
+        if s.get('family') in ('keg', 'bridge_support', 'altar_voice', 'ice_stair_lever'):
             npc_flags = (npc_flags & ~ONF['KOS']) | ONF['NO_ATTACK']
         if patrol:
             pts = [ie_to_tile(self.placement, x, y) for x, y in patrol]
@@ -231,9 +234,7 @@ class Baker(object):
             npc_flags |= ONF['WAYPOINTS_DAY'] | ONF['WAYPOINTS_NIGHT']
             self.report['patrols'].append({'actor': i, 'resref': s.get('resref'), 'waypoints': len(pts)})
         o.set('npc_flags', npc_flags)
-        fac = self.factions(s)
-        if fac is not None:
-            o.set('npc_faction', T.int_array(fac + [0]))
+        o.set('npc_faction', T.int_array(ie_allegiance.baked_factions(s) + [0]))
         # converted stat block (runtime/ie_critters.apply, as fields)
         o.set('critter_inventory_source', 0)
         ab = s.get('abilities')
@@ -282,7 +283,12 @@ class Baker(object):
             o.set('scripts_idx', T.script_array({slot: (0, 0, int(sid)) for slot in events.values()}))
         # gear: worn into its natural slot (200 + slot), the rest in the pack
         inv, used, pack = [], set(), 0
-        for k, it in enumerate(s.get('items') or ()):
+        k = 0
+        for it in s.get('items') or ():
+            new_slot = it.get('new_equip_slot')
+            key = (i, 'equipped', new_slot) if new_slot else (i, k)
+            if not new_slot:
+                k += 1
             slot = WEAR_SLOT.get(it.get('slot'))
             if slot is not None and slot not in used:
                 used.add(slot); loc = 200 + slot
@@ -294,7 +300,7 @@ class Baker(object):
                 # Saved mobile diffs refer to the original object's GUID and field layout.
                 # Keep that item intact on disk and redeem it after the save has loaded.
                 res, pid = token, self.items[token]['p']
-            io = self.item((i, k), pid, res, o, loc, u, v, no_loot=bool(it.get('no_loot')))
+            io = self.item(key, pid, res, o, loc, u, v, no_loot=bool(it.get('no_loot')))
             if io is not None:
                 inv.append(io.id)
         if inv:
@@ -306,7 +312,7 @@ class Baker(object):
             if box is not None:
                 o.set('npc_substitute_inventory', box.id)
         self.mobs.append(o)
-        keep = ('ident', 'actor', 'resref', 'portrait', 'hp', 'conditions', 'dead', 'spells', 'ai_strategy', 'to_hit_bonus', 'difficulty', 'feats', 'skills', 'area_spawn', 'death_counters', 'melee_backup')
+        keep = ('ident', 'actor', 'resref', 'ea', 'source_general', 'hostility', 'portrait', 'hp', 'conditions', 'dead', 'spells', 'ai_strategy', 'to_hit_bonus', 'difficulty', 'feats', 'skills', 'area_spawn', 'death_counters', 'melee_backup', 'native_troll_regeneration', 'minimum_hp')
         self.runtime[T.guid_name(o.id)] = {'k': 'npc', 'spec': {k: s[k] for k in keep if s.get(k) not in (None, [], '')}}
         runtime_spec = self.runtime[T.guid_name(o.id)]['spec']
         primary = next((it for it in s.get('items', ()) if it['slot'] == 'weapon1' and
@@ -328,16 +334,6 @@ class Baker(object):
         return (getattr(self, 'area', '') == 'AR2102' and self.flavour == 'IWD2' and
                 s.get('hostility') == 'hostile' and s.get('actor', '').lower().startswith(
                     ('gth0', 'bugbear_captain_', 'ogre_north', 'ogre_south', 'cutscene_orc_warrior')))
-
-    def factions(self, s):
-        """obj_f_npc_faction for a converted actor, or None to keep the template proto's (IE_TOWN_FACTION)."""
-        r = self.protos.get(int(s['proto']))
-        have = [int(x) for x in (r[154].split() if r else []) if x.lstrip('-').isdigit() and int(x)]
-        if s.get('hostility') == 'hostile':
-            if self.bridge_company(s):
-                return [SHAENGARNE_COMPANY]
-            return [f for f in have if f != IE_TOWN_FACTION] if IE_TOWN_FACTION in have else None
-        return [IE_TOWN_FACTION] if have else None
 
     # ---------------------------------------------------------------- stores (the merchant's barter stock)
     def store_box(self, i, store, x, y):
@@ -584,6 +580,9 @@ def san_use(attachee, triggerer):
     return ie_doors.use_key(attachee, triggerer)
 
 def san_unlock_attempt(attachee, triggerer):
+    if attachee.type == obj_t_portal:
+        import ie_doors
+        return ie_doors.use_key(attachee, triggerer, allow_combat_use=False)
     return san_use(attachee, triggerer)
 
 def san_dying(attachee, triggerer):

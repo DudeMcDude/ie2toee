@@ -261,27 +261,40 @@ def start(res, c):
             rt.log('IE_ERR cutscene %s #%d: %s' % (res, i, e)); ok = False
         if ok and resps:
             blocks.append((c2, list(resps[0][1])))
-    if _RUN.get('res') and _RUN['res'] != res.lower() and STATE['cut']:
+    if _RUN.get('res') and STATE['cut']:
         # StartCutScene from inside a running cutscene (IWD2 12cSpn1a -> 12cSpn1b): the parent's remaining actions
         # (camera back, protagonist back, EndCutSceneMode) still run after the child's blocks
-        _RUN.setdefault('stack', []).append((_RUN['res'], _RUN['left']))
-    _RUN['res'] = res.lower(); _RUN['left'] = len(blocks)
+        _RUN.setdefault('stack', []).append((_RUN['res'], _RUN['left'], _RUN.get('token')))
+    token = object()
+    _RUN.update(res=res.lower(), left=max(1, len(blocks)), token=token)
+    if not blocks:
+        _block_done(res.lower(), token)
     for c2, acts in blocks:
-        _run_block(c2, acts + [lambda c, r=res.lower(): _block_done(r)])
+        _run_block(c2, acts + [lambda c, r=res.lower(), t=token: _block_done(r, t)])
     return None
 
-def _block_done(res):
+def _block_done(res, token=None):
     """A cutscene block ran its last action. IE scripts end with EndCutSceneMode; many IWD2 ones never do (the next
     dialogue / area script takes over), so the cutscene ends here once every block is through."""
-    if _RUN['res'] != res:
+    stack = _RUN.setdefault('stack', [])
+    if _RUN['res'] != res or (token is not None and _RUN.get('token') is not token):
+        # A parent can finish its own action queue while a child's Wait or
+        # dialogue is still outstanding. Its completion belongs to that frame.
+        for i in range(len(stack) - 1, -1, -1):
+            parent, left, parent_token = stack[i]
+            if parent == res and (token is None or token is parent_token):
+                stack[i] = (parent, left - 1, parent_token)
+                break
         return None
     _RUN['left'] -= 1
     if _RUN['left'] <= 0:
-        _RUN['res'] = None
-        if _RUN.get('stack'):
-            _RUN['res'], _RUN['left'] = _RUN['stack'].pop()
-            rt.log('CUTSCENE_END %s (back to %s)' % (res, _RUN['res']))
-            return None
+        _RUN.update(res=None, left=0, token=None)
+        while stack:
+            parent, left, parent_token = stack.pop()
+            if left > 0:
+                _RUN.update(res=parent, left=left, token=parent_token)
+                rt.log('CUTSCENE_END %s (back to %s)' % (res, parent))
+                return None
         if STATE['cut']:
             rt.log('CUTSCENE_END %s (all blocks done)' % res); mode(0)
     return None

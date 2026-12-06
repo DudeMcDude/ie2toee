@@ -165,7 +165,19 @@ class Gen(object):
         if name == 'Dead' and call.args and isinstance(call.args[0], S.Obj) and call.args[0].name:
             # Retain the death-variable name even before its map object has loaded.
             args[0] = pystr(call.args[0].name)
-        e = 'T.%s(%s)' % (PY_RENAME.get(name, name), ', '.join(['c'] + args))
+        elif (name == 'Dead' and isinstance(obj, S.Obj) and not obj.chain
+              and (obj.filt or {}).get('EA') in (200, 255)):
+            # A filter with no matches is a completed death check. An unbound
+            # reference to a specific actor or door still needs a death record.
+            args.append('empty_matches=True')
+        if (name == 'See' and self.ident.lower().split('_', 1)[0] in ('cagedfury', '41oria')
+                and self.area == 'AR4102'
+                and args and args[0] == 'F(c, EA=2)'):
+            # The altar and Oria speak to a visible party member, which can
+            # be a scout while Player1 is still behind a door.
+            e = 'any(T.See(%s) for pc in rt._party())' % ', '.join(['c', 'pc'] + args[1:])
+        else:
+            e = 'T.%s(%s)' % (PY_RENAME.get(name, name), ', '.join(['c'] + args))
         return ('not ' + e) if call.neg else e
 
     def condition(self, calls):

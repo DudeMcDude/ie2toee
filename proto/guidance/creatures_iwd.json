@@ -128,6 +128,10 @@
    6150
   ],
   "default_boots": 6011,
+  "default_robes_by_creature": {
+   "41necrom": 6112,
+   "41rnecro": 6112
+  },
   "_garb_about": "Class-based humanoids without body armour get ToEE garb (picked deterministically per creature) and boots, so they are not rendered unclothed."
  },
  "families": [
@@ -1377,6 +1381,7 @@
   "41abishw": {"id": "white_abishai", "label": "White abishai", "proto": 14286, "status": "stand-in", "scale": 80},
   "21supprt": {"id":"bridge_support","label":"Dam support beam","proto":14000,"mesh":10122,"track":"monster","status":"stand-in"},
   "21suprt2": {"id":"bridge_support","label":"Bridge support beam","proto":14000,"mesh":10122,"track":"monster","status":"stand-in"},
+  "41temlev": {"id":"ice_stair_lever","label":"Temple stair lever","proto":14000,"mesh":10122,"scale":45,"track":"monster","status":"stand-in"},
   "10dop": {"id": "resref_10dop", "label": "Doppelganger", "proto": 14000, "status": "stand-in", "notes": "Human form for the disguised Targos shapechanger. Its CRE supplies the stats and initial hidden state."},
   "_doc": "cre resref -> family (beats the animation family): IWD2 summons with no or the wrong animation match",
   "00sdrat": {"label": "Dire rat", "proto": 14056, "status": "match", "id": "resref_00sdrat"},

@@ -50,6 +50,7 @@ def log_once(key, msg):
 
 # ------------------------------------------------------------------------------------------------ variables
 import ie_vars
+import ie_allegiance
 try:
     import ie_targos_reputation as targos_guard
 except ImportError:
@@ -195,6 +196,10 @@ def bind(obj, ident, area):
         obj.npc_flag_set(ONF_NO_ATTACK)
     _mark_practice_target(obj, ident)
     _bound[_key(obj)] = (ident, area)
+    if (IN_GAME and obj and obj.type == obj_t_npc and hasattr(obj, 'proto')
+            and ie_allegiance.state(obj) is None):
+        import ie_spawn
+        ie_spawn.migrate_saved_allegiance(obj)
     try:      # baked maps: finalize the prefab objects + attach the doors once per map load (ie_bakert)
         import ie_bakert
         ie_bakert.first_heartbeat(obj, area)
@@ -243,6 +248,11 @@ def O(c, name, inner=None):
     if n in ('lastseenby', 'lastmarkedobject'):
         ie_vars._check()
         return ie_vars.SEEN_OBJECTS.get(_key(base))
+    if n == 'mytarget':
+        ie_vars._check()
+        caller = str(base.id) if base else c.ident
+        target = ie_vars.OBJECT_TARGETS.get(caller)
+        return game.get_obj_by_id(target) if IN_GAME and target else None
     if n in ('myself',):
         return c.me
     if n in ('nothing',):
@@ -283,12 +293,15 @@ def O(c, name, inner=None):
     return None
 
 _aliases = {}   # area -> {ARE actor name: {converted ident: placement}}
+_script_piles = {}
 
 def _actor_placements(area, name):
     if area not in _aliases:
         m = {}
         try:
-            for s_ in __import__('ie_creatures_' + area.lower()).CREATURES:
+            creatures = __import__('ie_creatures_' + area.lower())
+            _script_piles[area] = getattr(creatures, 'SCRIPT_PILES', {})
+            for s_ in creatures.CREATURES:
                 if s_.get('ident') and s_.get('actor'):
                     m.setdefault(s_['actor'].lower(), {})[s_['ident']] = s_
         except Exception:
@@ -309,6 +322,29 @@ def _actor_placements(area, name):
 
 _saved = {}     # ident -> saved location (SetSavedLocation), memory only
 
+class ScriptPile(object):
+    """An invisible ARE inventory anchor. Its BCS creates loot, releases it, then destroys the anchor."""
+    def __init__(self, area, name, point):
+        self.area, self.point = area, point
+        self.key = '%s:#pile/%s/' % (area, name)
+
+    def give(self, res):
+        key = self.key + 'item/' + res.lower()
+        ie_vars.put(key, ie_vars.get(key) + 1)
+
+    def drop(self):
+        prefix = self.key + 'item/'
+        loc = location_from_axis(*ie_to_tile(self.area, *self.point))
+        for key, count in ie_vars.items():
+            if key.startswith(prefix):
+                res = key[len(prefix):]
+                while count:
+                    if not ie_itemrt.make(res, loc):
+                        raise ValueError('Could not create scripted drop ' + res)
+                    count -= 1
+                    ie_vars.put(key, count)
+                    log('DROP_ITEM ' + res)
+
 def N(c, name):
     """Object by IE script name / death variable (an object or None passes through: Dead(N("x")) style calls)."""
     if not isinstance(name, str):
@@ -318,6 +354,10 @@ def N(c, name):
         # cannot be satisfied by a binding left over from another map.
         area = re.sub('^I2(?=AR)', '', c.area.upper())
         placements = _actor_placements(area, name)
+        point = _script_piles.get(area, {}).get(name.lower())
+        if point:
+            pile = ScriptPile(area, name.lower(), point)
+            return None if ie_vars.get(pile.key + 'destroyed') else pile
         if placements:
             for key, (ident, bound_area) in _bound.items():
                 if ident not in placements or (bound_area or '').upper() not in (area, 'I2' + area):
@@ -379,32 +419,6 @@ def _party_side(o):
     except Exception:
         return False
 
-# ---- town faction (same rule as ie_bake.factions, for creatures that appear at runtime: ie_spawn)
-IE_TOWN_FACTION = 160      # unused by vanilla protos.tab (1-34, 150)
-
-def town_factions(have, hostility):
-    """obj_f_npc_faction for a converted creature whose proto gives `have`, or None to keep it: non-hostile creatures
-    with proto factions (14000 '9 12' Hommlet) share IE_TOWN_FACTION; hostile ones never carry it; factionless
-    creatures (kegs, rats, goblin protos) stay factionless."""
-    have = [int(f) for f in have if int(f)]
-    if hostility == 'hostile':
-        return [f for f in have if f != IE_TOWN_FACTION] if IE_TOWN_FACTION in have else None
-    return [IE_TOWN_FACTION] if have else None
-
-def set_town_faction(o, hostility):
-    """Apply town_factions to a spawned object (Temple+ obj_f_npc_faction is a 0-terminated int array)."""
-    try:
-        have = list(o.factions)
-    except Exception:
-        return None
-    new = town_factions(have, hostility)
-    if new is None or new == have:
-        return None
-    f = globals().get('obj_f_npc_faction', 363)
-    for i, v in enumerate(new + [0]):
-        o.obj_set_idx_int(f, i, v)
-    return new
-
 def _who_hit_me_last(me):
     f = globals().get('obj_f_npc_who_hit_me_last')
     if f is None:
@@ -419,12 +433,23 @@ def _who_hit_me_last(me):
     except Exception:
         return None
 
+def _effective_ea(obj):
+    if obj in game.party:
+        return ie_allegiance.PC
+    if _party_side(obj):
+        return ie_allegiance.CONTROLLED
+    stored = ie_allegiance.state(obj)
+    if stored is not None:
+        return stored[0]
+    return ie_allegiance.ENEMY if _kos(obj) else ie_allegiance.NEUTRAL
+
+
 def _hostile(me, o):
-    """IE-style enmity: an NPC is an enemy of the party once it is ENEMY (KOS in ToEE, set by Enemy())."""
-    a, b = me in game.party, o in game.party
-    if a == b:
+    """Scripted enemy selection follows the actors' IE sides."""
+    if not me or not o:
         return False
-    return _kos(o if a else me)
+    return {ie_allegiance.hostility(_effective_ea(me)),
+            ie_allegiance.hostility(_effective_ea(o))} == {'friendly', 'hostile'}
 
 def _nearest_enemy(me, enemy_allegiance=False):
     if not IN_GAME or me is None:
@@ -516,6 +541,9 @@ class _Triggers(object):
     def Detect(self, c, obj): return self.See(c, obj)
     def IsGabber(self, c, obj): return obj is not None and obj == c.other
     def InParty(self, c, obj): return IN_GAME and obj is not None and obj in game.party
+    def IsPlayerNumber(self, c, obj, slot):
+        party = _party()
+        return 1 <= slot <= len(party) and obj == party[slot - 1]
     # IWD2 dialogue triggers: the area as a number (AR1000 -> 1000), 3e skill checks, subraces (ToEE has none: False)
     def CurrentAreaIs(self, c, obj, n):
         m = AREA_MAPS.get('AR%04d' % n)
@@ -609,23 +637,31 @@ class _Triggers(object):
         import ie_spellrt
         return ie_spellrt.have(c.me, spell)
     HaveSpellRES = HaveSpell
-    def Dead(self, c, name):
-        # IE Dead("name") reads the creature's death variable (GemRB: GLOBAL SPRITE_IS_DEAD<name> > 0), it does not
-        # look for the creature: one that is elsewhere (or never existed) is not dead. Also true when the named
-        # creature is here and dead (killed before its death var counted).
+    def Dead(self, c, name, empty_matches=False):
+        # Named checks use death variables and an existing corpse. An ARE actor
+        # omitted by the visit's difficulty mask cannot block encounter completion.
         if isinstance(name, str):
             n = re.sub(r'\s+', '', name.lower())
             if any(get_var(c, k, 'GLOBAL') > 0 for k in ('SPRITE_IS_DEAD' + n, '_DEAD' + n, n + '_DEAD')):
                 return True
             o = N(c, name)
-            # The Old Orc waits for his four guards, but on lower encounter tiers
-            # the ARE omits the last two. Only waive guards omitted on this visit.
-            if o is None and c and c.area == 'AR3101' and c.ident == '31orcold' and n in ('06_bug_03', '06_bug_04'):
-                placements = _actor_placements(c.area, n)
-                return bool(placements and not any(area_spawn_allowed(s) for s in placements.values()))
+            if o is None and IN_GAME and c and c.area:
+                area = re.sub('^I2(?=AR)', '', c.area.upper())
+                encounter = c.ident.lower() == 'area_' + area.lower()
+                orc_guard = area == 'AR3101' and c.ident == '31orcold' and n in ('06_bug_03', '06_bug_04')
+                if encounter or orc_guard:
+                    placements = _actor_placements(area, name)
+                    if placements and all(s.get('area_spawn') and not area_spawn_allowed(s) for s in placements.values()):
+                        return True
+                    # The bridge clear block lists an extra GTH05 member. The
+                    # source ARE ends that group at GTH05_13 on every tier.
+                    if not placements and encounter and area == 'AR2102' and n == 'gth05_14':
+                        return True
             return o is not None and _dead(o)
+        # The object form also succeeds when its selector resolves to no actor.
+        # In particular F(c, EA=255) finds a living enemy until the area is clear.
         o = N(c, name)
-        return o is not None and _dead(o)
+        return empty_matches if o is None else _dead(o)
     def See(self, c, obj, *see_dead):
         if obj is None or (not any(see_dead) and _dead(obj)) or not self.LOS(c, obj, 0):
             return False
@@ -668,18 +704,9 @@ class _Triggers(object):
         except Exception:
             return False
     def Allegiance(self, c, obj, ea):
-        if obj is None:
-            return False
-        if not IN_GAME:
-            return False
-        inparty = obj in game.party
-        if ea in (2, 30):      # PC / GOODCUTOFF
-            return inparty
-        if ea in (255, 200):   # ENEMY / EVILCUTOFF
-            return not inparty and _kos(obj)
-        if ea == 128:          # NEUTRAL
-            return not inparty
-        return False
+        return obj is not None and IN_GAME and ie_allegiance.matches(_effective_ea(obj), ea)
+    def IsTeamBitOn(self, c, bit):
+        return c.me is not None and bool(ie_vars.get('IE_TEAM_BITS:' + str(c.me.id)) & bit)
     def HPPercentLT(self, c, obj, pct): return _hp_pct(obj) < pct
     def HPPercentGT(self, c, obj, pct): return _hp_pct(obj) > pct
     def HP(self, c, obj, hp): return _hp(obj) == hp
@@ -797,7 +824,8 @@ def _party_gold():
 
 # IE -> ToEE value maps (guidance data, editable): IDS values to ToEE stats/constants
 MAPS = {
-    'race': {1: 0, 2: 1, 3: 6, 4: 2, 5: 4, 6: 3, 7: 5},      # IE race.ids -> ToEE race (human elf dwarf gnome halfelf halforc halfling)
+    # IWD2 RACE.IDS to Temple+ base races, plus the full race ID for Duergar.
+    'race': {1: 0, 2: 2, 3: 4, 4: 1, 5: 6, 6: 3, 7: 5, 185: 97},
     'class': {1: 'class_wizard', 2: 'class_fighter', 3: 'class_cleric', 4: 'class_rogue', 5: 'class_bard',
               6: 'class_paladin', 11: 'class_druid', 12: 'class_ranger', 20: 'class_sorcerer', 21: 'class_monk'},
     'stat': {34: 'stat_level', 36: 'stat_strength', 38: 'stat_intelligence', 39: 'stat_wisdom',
@@ -810,7 +838,12 @@ def _cmp_stat(c, obj, kind, ieval):
     try:
         if kind == 'race':
             want = MAPS['race'].get(ieval)
-            return want is not None and obj.stat_level_get(stat_race) == want
+            if want is None:
+                return False
+            race = obj.stat_level_get(stat_race)
+            if want > 0x1F:
+                race |= obj.stat_level_get(stat_subrace) << 5
+            return race == want
         if kind == 'class':
             stats = CLASS_LEVELS.get(ieval, ())
             return bool(stats) and all(obj.stat_level_get(globals()[stat]) > 0 for stat in stats)
@@ -1058,6 +1091,14 @@ class _Actions(object):
 
     def Continue(self, c): return CONTINUE
     def NoAction(self, c): return None
+    def SetMyTarget(self, c, target):
+        if IN_GAME:
+            ie_vars._check()
+            caller = str(c.me.id) if c.me else c.ident
+            if target:
+                ie_vars.OBJECT_TARGETS[caller] = str(target.id)
+            else:
+                ie_vars.OBJECT_TARGETS.pop(caller, None)
     def Kill(self, c, target):
         if IN_GAME and target and not _dead(target):
             target.critter_kill_by_effect()
@@ -1142,17 +1183,11 @@ class _Actions(object):
                 (obj or _pc(c)).barter(c.me)
         except Exception as e:
             log('IE_ERR StartStore: %s' % e)
-    def Enemy(self, c):
+    def Enemy(self, c, ea=ie_allegiance.ENEMY):
         log('ENEMY %s' % c.ident)
         if IN_GAME and c.me is not None:
             try:
-                # A civilian that reveals itself as an enemy no longer speaks
-                # for the town. Remove its shared faction before combat starts.
-                set_town_faction(c.me,'hostile')
-                c.me.npc_flag_set(ONF_KOS)
-                if c.me.object_flags_get() & OF_OFF:
-                    return            # still hidden (IE: an ENEMY that waits hidden); attacks once shown
-                c.me.attack(game.leader)
+                ie_allegiance.change(c.me, ea)
             except Exception as e:
                 log('IE_ERR Enemy: %s' % e)
     def Attack(self, c, obj):
@@ -1181,6 +1216,9 @@ class _Actions(object):
     def EscapeAreaDestroy(self, c, delay=0): self.EscapeArea(c)
     def DestroySelf(self, c):
         log('DESTROY %s' % c.ident)
+        if isinstance(c.me, ScriptPile):
+            ie_vars.put(c.me.key + 'destroyed', 1)
+            return
         if IN_GAME and c.me is not None:
             _destroy_with_inventory(c.me)
     def AddXPVar(self, c, name, strref):
@@ -1221,9 +1259,16 @@ class _Actions(object):
             items = {item.id: item for item in ie_itemrt._inv(source)}
             for item in items.values():
                 ie_itemrt.transfer(target, item)
+    def DropInventoryEX(self, c, obj):
+        if isinstance(obj, ScriptPile):
+            obj.drop()
+        elif obj is not None:
+            log_once('dropinventoryex', 'IE_UNSUPPORTED DropInventoryEX on a physical inventory')
     def GiveItemCreate(self, c, res, obj, a=0, b=0, d=0):
-        if obj is not None and IN_GAME:
-            item_give(res, obj)
+        if isinstance(obj, ScriptPile):
+            obj.give(res)
+        elif not IN_GAME or obj is None or not item_give(res, obj):
+            return
         log('CREATE_ITEM %s' % res)
     def Lock(self, c, obj):
         if IN_GAME and obj:
@@ -1312,6 +1357,13 @@ class _Actions(object):
             return 3      # a baked fixed-loop patrol: the engine walks the converted waypoints (ie_patrol.py)
         if IN_GAME and c.me is not None:
             try:
+                if (getattr(c.script, 'RESREF', '').lower() == '41parena' and tuple(pt) == (1792, 2494)):
+                    # The oversized referee can fail to path to the board's
+                    # staging point. His next round already uses this jump.
+                    import debug
+                    if not debug.pathto(c.me, u, v):
+                        self.JumpToPoint(c, pt)
+                        return None
                 _walk(c.me, u, v)
             except Exception as e:
                 log('IE_ERR MoveToPoint: %s' % e)
@@ -1354,6 +1406,9 @@ class _Actions(object):
         """Replace the script being evaluated for this actor; "" removes it (12ATKHID / 12ATKUHP / 12SHAWF0 drop themselves
         once done). Left as a no-op the block fired every round and, having no Continue(), kept the actor's later
         scripts (combat AI) from ever running."""
+        if not res and getattr(c, 'door_script_key', None):
+            ie_vars.put(c.door_script_key, 1)
+            return
         cur = getattr(c, 'script', None)
         if cur is None:
             return None
@@ -1562,11 +1617,26 @@ class _Actions(object):
         o = c.me if obj is _MISSING else obj
         if IN_GAME and o is not None:
             (o.object_flag_set if flag else o.object_flag_unset)(OF_OFF)
+    def SetTeamBit(self, c, bit, enabled):
+        if c.me is not None:
+            key = 'IE_TEAM_BITS:' + str(c.me.id)
+            value = ie_vars.get(key)
+            ie_vars.put(key, value | bit if enabled else value & ~bit)
+
+    def Ally(self, c):
+        self.ChangeEnemyAlly(c, c.me, ie_allegiance.ALLY)
+
     def ChangeEnemyAlly(self, c, obj, ea):
-        if ea in (255, 200):
-            self.Enemy(Ctx(obj, c.other, c.ident, c.area))
-        elif ea == 128 and IN_GAME and obj and obj.type == obj_t_npc:
-            obj.npc_flag_unset(ONF_KOS)
+        if not IN_GAME or not obj or obj.type != obj_t_npc:
+            return
+        if ie_allegiance.hostility(ea) == 'hostile':
+            ident, area = _bound.get(_key(obj), (c.ident, c.area))
+            self.Enemy(Ctx(obj, c.other, ident, area or c.area), ea)
+            return
+        was_hostile = _kos(obj)
+        ie_allegiance.change(obj, ea)
+        if was_hostile:
+            obj.ai_stop_attacking()
 
     # ---- spells (ie_spellrt: IE resref / SPELL.IDS -> Temple+ spell via the converter's ie_spellmap). A cast takes
     # one IE round (6 s); Temple+ runs it as a normal cast action of the caster.
@@ -1575,6 +1645,11 @@ class _Actions(object):
             log('SPELL %s %s -> %r' % (mode, spell, obj))
             return None if mode == 'apply' else 6
         import ie_spellrt
+        if mode == 'apply' and ie_spellrt.resref(spell) == 'spwi084':
+            # This IWD2 script effect only changes translucency. The adjacent
+            # area-flag actions implement the actor's actual invulnerability.
+            # An unmapped visual effect must not defer those actions to combat.
+            return None
         if mode == 'really' and obj:
             blast = (ie_spellrt.entry(ie_spellrt.resref(spell)) or {}).get('staff_blast')
             if blast:
@@ -1610,7 +1685,11 @@ class _Actions(object):
                     ie_spellrt.prism_beam(_ie_to_tile_point(c.area, *launch), _ie_to_tile_point(c.area, *pt), beam)
                     return None  # the point spell has zero casting time
             point = ie_to_tile(c.area, pt[0], pt[1]) if pt is not None else None
-            ie_spellrt.cast(c.me, spell, obj, mode, point)
+            cast = ie_spellrt.cast(c.me, spell, obj, mode, point)
+            # The Ice Temple lever fires nine instant point effects. An
+            # unmapped projectile starts no Temple+ cast or animation.
+            if cast is None and point is not None and getattr(c, 'door_script_key', None):
+                return None
         except Exception as e:
             log('IE_ERR spell %s %s: %s' % (mode, spell, e))
         # IE ApplySpell applies an effect immediately. In AR4102 the first

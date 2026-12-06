@@ -39,6 +39,14 @@ def check_model(game, rt):
         assert ie_cutscene.active()
         ie_cutscene._block_done('test_scene')
         assert not ie_cutscene.active()
+    parent, child = object(), object()
+    with patch.dict(ie_cutscene._RUN, res='child', left=1, token=child,
+                    stack=[('parent', 1, parent)]):
+        rt.A.StartCutSceneMode(guard_ctx)
+        ie_cutscene._block_done('parent', parent)
+        assert ie_cutscene.active()
+        ie_cutscene._block_done('child', child)
+        assert not ie_cutscene.active() and not ie_cutscene._RUN['res']
     foe.object_flag_set(rt.OF_OFF)
     assert rt.F(guard_ctx, EA=255) is None and not rt.T.See(guard_ctx, foe, 0)
     foe.object_flag_unset(rt.OF_OFF)
@@ -150,6 +158,7 @@ def check_door_keys(game):
 
 def check_dam_planks(game):
     from unittest.mock import Mock
+    import ie_bcs_21dorspt_door
     import ie_doors
     import ie_itemrt
     opener = game.spawn('opener')
@@ -161,6 +170,7 @@ def check_dam_planks(game):
     with patch.dict(ie_itemrt.ITEMS, {'21genwp': {'p': 12011, 'n': 1}}), patch.multiple(
             ie_doors, game=game, obj_t_portal=0, OPF_LOCKED=2, OPF_OPEN=1,
             RUN_DEFAULT=1, _area=area, _doors=[[spec, portal, False]], _door_users={},
+            _scripts={portal.id: (spec, ie_bcs_21dorspt_door)}, _scripted_closes=set(),
             _apply=Mock(), create=True):
         ie_doors.use_key(portal, opener)
         ie_doors.poll(area)
@@ -170,6 +180,45 @@ def check_dam_planks(game):
         ie_doors.poll(area)
         assert len(opener.inventory) == 1 and ie_itemrt.find(opener, '21genwp')
     print('PASS opening the dam support grants the original wood planks exactly once per opening')
+
+
+def check_combat_switch(game):
+    from unittest.mock import Mock, call
+    import ie_doors
+    area = 'I2AR4102'
+    names = ['AR4102_Switch%d' % n for n in (1, 2, 3, 10)]
+    specs = [ie_doors._door_for_use(area, {'name': name, 'script': '41PARES2'}) for name in names]
+    assert [spec.get('combat_use', False) for spec in specs] == [True, True, True, False]
+    assert not ie_doors._door_for_use('I2AR4101', {'name': names[0]}).get('combat_use')
+    spec = specs[2]
+    first, second = [game.spawn(name) for name in ('first operator', 'second operator')]
+    game.party.extend((first, second))
+    portal = Mock(type=0)
+    portal.portal_flags_get.return_value = ie_doors.OPF_COMBAT_USE
+
+    def toggle():
+        portal.portal_flags_get.return_value ^= 0x200
+
+    portal.portal_toggle_open.side_effect = toggle
+    script = type('SwitchScript', (), {})
+    with patch.object(game, 'combat_is_active', return_value=True), patch.multiple(
+            ie_doors, game=game, obj_t_portal=0, OPF_LOCKED=1, OPF_OPEN=0x200,
+            RUN_DEFAULT=1, SKIP_DEFAULT=0, _area=area, _doors=[[spec, portal, False]],
+            _door_users={}, _scripts={portal.id: (spec, script)}, _scripted_closes=set(),
+            _apply=Mock(), _run=Mock(), create=True):
+        assert ie_doors.use_key(portal, first, allow_combat_use=False) == 1
+        portal.portal_toggle_open.assert_not_called()
+        assert ie_doors.use_key(portal, first) == 0
+        assert ie_doors._is_open(portal)
+        ie_doors.poll(area)
+        assert ie_doors.use_key(portal, second) == 0
+        assert not ie_doors._is_open(portal)
+        ie_doors.poll(area)
+        assert ie_doors._run.call_args_list == [
+            call(spec, portal, script, first, {'Clicked': first, 'Opened': first}),
+            call(spec, portal, script, second, {'Clicked': second}),
+        ]
+    print('PASS combat switch events fire once with the actual operator on open and close')
 
 
 def check_inventory(game, rt):
@@ -314,7 +363,11 @@ def check_docks(game, rt, core):
             assert sum(rt.area_spawn_allowed(d) for d in hostiles) == expected
         rt.ie_vars.put(area + ':ie2toee_spawn_difficulty', 0)
         pc.abilities['level_fighter'] = 1
+        omitted = [d for d in hostiles if not rt.area_spawn_allowed(d)]
         hostiles = [d for d in hostiles if rt.area_spawn_allowed(d)]
+        assert all(rt.T.Dead(ctx, d['actor']) for d in omitted)
+        assert not rt.T.Dead(ctx, hostiles[0]['actor'])
+        assert not rt.T.Dead(ctx, 'unknown_warehouse_actor')
         pc.abilities['level_fighter'] = 3
         assert sum(rt.area_spawn_allowed(d) for d in CREATURES if d.get('hostility') == 'hostile') == 5
         print('PASS Targos warehouse spawns 5, 9 or 12 goblins at party levels 1, 2 or 3; visits persist')
@@ -524,6 +577,8 @@ def main():
     import ie_runtime as rt
     rt._real = lambda: game.t
     check_door_keys(game)
+    game.reset()
+    check_combat_switch(game)
     game.reset()
     check_inventory(game, rt)
     game.reset()

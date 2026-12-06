@@ -55,10 +55,16 @@ _siege_defenders = frozenset((
 ))
 
 
-def mark_targos_combatant(o, data, guid):
-    if data is None or data.__name__ not in ('ie_bake_i2ar1004', 'ie_bake_i2ar1200'):
+def mark_scripted_combatant(o, data, guid):
+    if data is None or data.__name__ not in ('ie_bake_i2ar1004', 'ie_bake_i2ar1200', 'ie_bake_i2ar4100'):
         return
     spec = data.OBJS.get(guid, {}).get('spec', {})
+    if data.__name__ == 'ie_bake_i2ar4100':
+        # Sherincal's death opens the next guards' route during combat.
+        if (spec.get('resref') in ('41sheri', '41sheri2', '41sheri3')
+                and not o.is_dead_or_destroyed() and not o.d20_query("Dies at Zero HP")):
+            o.condition_add("IE Sherincal")
+        return
     if data.__name__ == 'ie_bake_i2ar1004':
         if spec.get('resref', '').lower() in ('10catf', '10firth'):
             o.condition_add("IE Firtha Household")
@@ -66,7 +72,8 @@ def mark_targos_combatant(o, data, guid):
     # The other Caballus actors stage cutscenes. Only the wave 6 actor fights.
     if spec.get('resref', '').lower() in _siege_defenders:
         import ie_runtime as rt
-        if rt.targos_guard is not None and not o.faction_has(rt.targos_guard.FACTION):
+        if (rt.targos_guard is not None and not o.npc_flags_get() & ONF_KOS
+                and not o.faction_has(rt.targos_guard.FACTION)):
             o.faction_add(rt.targos_guard.FACTION)
         o.condition_add("IE Palisade Defender")
     elif _siege_raider.match(spec.get('actor', '')) and not o.d20_query("Dies at Zero HP"):
@@ -76,6 +83,15 @@ def mark_targos_combatant(o, data, guid):
 def finalize_critter(o, d, F):
     import ie_critters
     s = d['spec']
+    if s.get('native_troll_regeneration') and o.object_flags_get() & OF_INVULNERABLE:
+        o.object_flag_unset(OF_INVULNERABLE)
+    if s.get('minimum_hp') and not o.is_dead_or_destroyed():
+        import ie_runtime as rt
+        ctx = rt.Ctx(o, None, s['ident'], 'AR4102')
+        if not rt.T.IsCreatureAreaFlag(ctx, o, 0x20000):
+            o.object_flag_unset(OF_INVULNERABLE)
+        if not o.d20_query('IE Minimum Hit Points'):
+            o.condition_add_with_args('IE Minimum Hit Points', s['minimum_hp'], 0)
     # Saved sectors can retain an actor's portrait from an older conversion.
     portrait = s.get('portrait')
     if portrait and o.obj_get_int(obj_f_critter_portrait) != portrait:
@@ -83,6 +99,9 @@ def finalize_critter(o, d, F):
     ie_critters.passive_prop(o, s)
     mark = F['npc_pad_i_3']
     first = o.obj_get_int(mark) not in (STAMP, BACKUP_STAMP)
+    if 'ea' in s or 'hostility' in s:
+        import ie_allegiance
+        ie_allegiance.initialize(o, s, existing=not first)
     if first:
         for c in s.get('conditions') or ():
             try:
@@ -114,10 +133,10 @@ def finalize_critter(o, d, F):
                 o.critter_kill_by_effect()
             except Exception, e:
                 _log('IE_BAKE kill corpse %s: %s' % (s.get('ident') or s.get('resref'), e))
+    if s.get('resref') == '41temlev' and not o.d20_query('Combat Practice Target'):
+        # New scenery proxies can lack a dispatcher until the first status init.
+        o.condition_add_with_args('IE Ice Stair Lever', int(s.get('actor') == 'RightLever'), 0)
     if not s.get('dead'):
-        faction = s.get('company_faction')
-        if faction and o.npc_flags_get() & ONF_KOS and not o.faction_has(faction):
-            o.faction_add(faction)
         if s.get('melee_backup') and o.obj_get_int(mark) != BACKUP_STAMP and not o.is_dead_or_destroyed():
             if ie_critters.give_melee_backup(o, s):
                 o.obj_set_int(mark, BACKUP_STAMP)
@@ -136,6 +155,8 @@ def arm(o, s):
             if it:
                 real = ie_itemrt.make(weapon, o.location)
                 if real:
+                    if it.obj_get_int(obj_f_item_flags) & OIF_NO_LOOT:
+                        real.item_flag_set(OIF_NO_LOOT)
                     o.item_get(real)
                     if real in ie_itemrt._inv(o):
                         it.destroy()
@@ -263,7 +284,7 @@ def area_pass(area):
             if not o.is_dead_or_destroyed():
                 o.object_flag_set(OF_OFF)
         n['first'] += finalize_critter(o, d, F) and 1 or 0
-        mark_targos_combatant(o, m, g)
+        mark_scripted_combatant(o, m, g)
     nd = 0
     try:
         import ie_doors
@@ -312,9 +333,9 @@ def first_heartbeat(o, area):
     except Exception, e:
         _log('IE_BAKE intro movie failed: %s' % e)
     a = area.upper(); g = _guid(o)
-    if a in ('AR1004', 'I2AR1004', 'AR1200', 'I2AR1200'):
+    if a in ('AR1004', 'I2AR1004', 'AR1200', 'I2AR1200', 'AR4100', 'I2AR4100'):
         # A sector may become available after the map-wide pass.
-        mark_targos_combatant(o, _data('I2' + a[-6:]), g)
+        mark_scripted_combatant(o, _data('I2' + a[-6:]), g)
     # Sectors can load after the area pass. Apply the same gate on their first heartbeat.
     data = _data(a) or _data('I2' + a)
     if data and g in getattr(data, 'RETIRED_NPCS', ()):

@@ -2,7 +2,7 @@
 """Offline tests for the Targos townsfolk fixes (no IE data or game needed):   python3 test_hostility.py
   1. runtime AttackedBy/HitBy honour the IE object filter: a townsman fighting goblins is not "attacked by
      [GOODCUTOFF]" (00T02ET / 00TOWNI would make him Enemy() and attack the party)
-  2. ie_bake.factions: non-hostile actors share IE_TOWN_FACTION, hostile ones never get it, factionless stay so
+  2. The bake uses EA and GENERAL from the original CRE, independent of the ToEE model prototype
   3. iecre: IWD2 CRE byte 0x29c -> start_hidden, ie_bake bakes such an actor OF_OFF (with the IWD2 data if present:
      12SWIFTH vs 12SWIFT)"""
 import os, sys, types
@@ -22,6 +22,7 @@ KOS, WHO = 0x1, 9001
 class Obj(object):
     def __init__(self, name, kos=False, leader=None):
         self.name, self.flags, self.leader, self.hit_by, self.type = name, KOS if kos else 0, leader, None, 14
+        self.id = name
     def npc_flags_get(self): return self.flags
     def npc_flag_set(self, f): self.flags |= f
     def object_flags_get(self): return 0
@@ -74,25 +75,28 @@ if not T.Allegiance(c, reig, 255) and not T.Global(c, 'TEAM_2', 'MYAREA', 0):
 check('00T02ET round: townsman fighting goblins stays non-hostile', not reig.flags & KOS)
 
 # ---- 2. bake factions ---------------------------------------------------------------------------------------------
-import ie_bake
+import ie_bake, ie_allegiance as ea
 B = ie_bake.Baker.__new__(ie_bake.Baker)
-row = lambda fac: [''] * 154 + [fac] + [''] * 179
-B.protos = {14000: row('9 12'), 14186: row(''), 14056: row('34'), 99: row('%d 7' % ie_bake.IE_TOWN_FACTION)}
-F = ie_bake.IE_TOWN_FACTION
-check('townsman (proto 9 12) -> town faction', B.factions({'proto': 14000, 'hostility': 'neutral'}) == [F])
-check('town cat (proto 34) -> town faction', B.factions({'proto': 14056, 'hostility': 'neutral'}) == [F])
-check('goblin (factionless) keeps the proto (none)', B.factions({'proto': 14186, 'hostility': 'hostile'}) is None)
-check('factionless neutral (keg) keeps the proto (none)', B.factions({'proto': 14186, 'hostility': 'neutral'}) is None)
-check('hostile never gets the town faction', B.factions({'proto': 99, 'hostility': 'hostile'}) == [7])
-check('foreign-mesh proto missing from protos.tab: keep', B.factions({'proto': 14199, 'hostility': 'neutral'}) is None)
+check('neutral humanoid gets the town side regardless of the model',
+      all(ea.baked_factions(dict(proto=p, ea=128, source_general=1)) == [ea.TOWN_FACTION] for p in (14000, 14186)))
+check('neutral animals and inanimate props shed template factions',
+      ea.baked_factions(dict(proto=14056, ea=128, source_general=2)) == [] and
+      ea.baked_factions(dict(proto=14000, ea=1, source_general=1)) == [])
+check('polar bears and humanoid temple enemies share the source enemy side',
+      all(ea.baked_factions(dict(proto=p, ea=255, source_general=g)) == [ea.ENEMY_FACTION]
+          for p, g in ((14000, 1), (14001, 1), (14054, 2))))
+check('allies and hostiles have different factions',
+      ea.baked_factions(dict(proto=14000, ea=4, source_general=1)) == [ea.ALLY_FACTION])
 B.area, B.flavour = 'AR2102', 'IWD2'
 for actor, proto in [('GTH02_01', 14056), ('GTH02_05', 14186), ('Bugbear_Captain_1', 14000)]:
-    check(actor + ' shares the bridge company faction',
-          B.factions(dict(actor=actor, proto=proto, hostility='hostile')) == [ie_bake.SHAENGARNE_COMPANY])
+    check(actor + ' retains bridge company handling',
+          B.bridge_company(dict(actor=actor, proto=proto, hostility='hostile')) and
+          ea.baked_factions(dict(proto=proto, ea=255)) == [ie_bake.SHAENGARNE_COMPANY])
 check('support stays outside the company',
       not B.bridge_company(dict(actor='Support_Beam_North', hostility='neutral')))
 B.area = 'AR2101'
-check('bridge company applies only on the bridge', B.factions(dict(actor='GTH02_01', proto=14056, hostility='hostile')) is None)
+check('bridge company handling applies only on the bridge',
+      not B.bridge_company(dict(actor='GTH02_01', proto=14056, hostility='hostile')))
 
 # ---- 3. start hidden -------------------------------------------------------------------------------------------------
 ie = os.environ.get('IWD2_DIR', '/workspace/iwd2-data')

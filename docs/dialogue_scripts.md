@@ -89,6 +89,30 @@ If the files are in a folder that isn't mounted yet at discovery (e.g. loose `mo
   `N(c, "scriptname")`, and `F(c, EA=...)` filters (only EA is honoured so far). Compiled BCS objects store the
   identifier chain innermost-first; the parser flips it to the text order.
 
+### Allegiance and combat
+
+`Enemy()` and `ChangeEnemyAlly(..., ENEMY)` set the source EA, faction, and
+Temple+ KOS state. Area-wide team flags can update these even across locked
+doors. Let target detection happen separately. Use the source's explicit
+`Attack()` to order an attack. Temple+'s Python attack call against a party
+member provokes the NPC against the player-controlled party, so calling it
+from an allegiance action can give a blocked actor a party target.
+
+When a hostile creature is summoned during combat, a forced attack requires a
+party target the summon can see. Otherwise the summon can acquire a target
+through normal AI. On a fresh visit, exercise closed-door and open-door
+encounters separately. Log the actor's EA, KOS, target, and initiative entry.
+Use an older save as a separate check because it can already contain a target.
+See [map alert distances](map-alerts.md) for the engine searches involved.
+
+For encounter completion, an enemy filter in `Dead()` can succeed when
+no matching actor remains. An area script can also count a named ARE
+placement when the visit's difficulty mask excludes every matching copy.
+A missing name by itself is insufficient. Test the warehouse at the
+lowest tier so the named goblins omitted on that visit cannot block the clear.
+The source bridge script names `GTH05_14` even though AR2102 has no such
+placement. Its clear check has a specific compatibility rule for that name.
+
 ### Variables, timers
 
 * GLOBAL, LOCALS (per IE identity), `<AREA>` and `MYAREA` variables (and timers) live in one dict,
@@ -119,6 +143,33 @@ Triggers: Global/GlobalGT/GlobalLT, BitGlobal, GlobalTimerExpired/NotExpired, Ti
 NumTimesTalkedTo/GT/LT, True/False, OnCreation, AttackedBy, HitBy, Die, Entered, Opened, Unlocked, Exists, Dead, See,
 LOS, Range, Allegiance, HP/HPGT/HPLT, HPPercentLT/GT, PartyGoldGT/LT, PartyHasItem, HasItem, Gender, Race,
 Class/ClassEx, Alignment, CheckStat/GT/LT (ability scores), NearLocation, NearSavedLocation.
+
+The lower Ice Temple altar and Oria check which party member is visible
+before starting their dialogue. Their converted `See([PC])` checks the whole
+party so a scout can speak while Player1 is still outside the room.
+`proto/test_npc_conversion.py` covers this selector and its negation.
+
+The Battle Square entry lever uses `IsPlayerNumber(LastTrigger, slot)` to
+choose the character who will fight. The runtime compares the click's actor
+with the corresponding one-based party slot. The script regression suite
+checks the second party member and invalid slots.
+The referee records the recipient using `SetMyTarget`. The save sidecar
+stores actor and target IDs so `MyTarget` still resolves when a save is
+reopened during the arena sequence. `SPWI084` is a translucency effect.
+Applying it no longer defers the referee's setup to a combat turn.
+After the entry switch selects a contestant, the door runtime polls the
+pending state until the original script starts the arena. The referee uses
+his between-round staging jump if he cannot walk to the same board point.
+
+The lower Ice Temple's three realm switches opt into Temple+'s portal-use
+action with `OPF_COMBAT_USE`. In initiative the action costs one move and
+passes its performer to `san_use`. The door runtime applies the new switch
+position before sending `Clicked` and, on opening, `Opened` to the translated
+script. It records the position immediately so the poll processes each use once.
+
+Oria's equipped scene item sets a minimum of 1 HP. The conversion keeps
+that floor through the native damage dispatcher so her 90 percent HP trigger
+can fire. The encounter script still controls temporary invulnerability.
 
 Actions: Continue, NoAction, MultiPlayerSync, SetGlobal, IncrementGlobal, BitGlobal, SetGlobalTimer,
 StartTimer/StartRandomTimer, SetNumTimesTalkedTo, Wait/SmallWait, SetDialogueRange, ClearAllActions, ActionOverride,

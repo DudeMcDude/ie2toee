@@ -26,6 +26,7 @@ SELF_TRIGGERS = re.compile(r'^(True|False|TimerExpired|TimerActive|GlobalTimerEx
                            r'AtLocation|NearLocation|NearSavedLocation|Delay|OnCreation|ActionListEmpty|IsActive|HPGT|InActiveArea|'
                            r'ActuallyInCombat|CombatCounter|Detect|See|NumCreature\w*)$', re.I)
 WORLD_SENSITIVE = re.compile(r'^(See|Detect|ActuallyInCombat|CombatCounter|NumCreature\w*|InActiveArea|HPGT)$', re.I)
+LOCAL_WRITES = frozenset(('setglobal', 'incrementglobal', 'setglobalrandom', 'setglobaltimer'))
 
 
 def _point(c):
@@ -46,12 +47,38 @@ def _self_only(trig):
     return True
 
 
+def _local_name(call):
+    args = call.args
+    if len(args) >= 2 and all(isinstance(arg, str) for arg in args[:2]) and args[1].lower() == 'locals':
+        return args[0].lower()
+    return None
+
+
+def _externally_enabled_locals(blocks_by_script):
+    # A waypoint can depend on a local set only after dialogue, damage, or
+    # another world event. Baking that movement would bypass its trigger.
+    autonomous, conditional = set(), set()
+    for _, blocks in blocks_by_script:
+        for triggers, responses in blocks:
+            written = autonomous if _self_only(triggers) else conditional
+            for _, actions in responses:
+                for call in S.walk_calls(actions):
+                    if call.name.lower() in LOCAL_WRITES:
+                        name = _local_name(call)
+                        if name is not None:
+                            written.add(name)
+    return conditional - autonomous
+
+
 def classify(blocks_by_script):
     """blocks_by_script: [(resref, Bcs.blocks)]. Returns (bucket, info)."""
     points, wander, other, cond_points = [], 0, 0, 0
-    loop_blocks = 0
+    external = _externally_enabled_locals(blocks_by_script)
     for ref, blocks in blocks_by_script:
         for trig, resp in blocks:
+            idle = _self_only(trig) and not any(
+                _local_name(t) in external for t in trig if t.name.lower().startswith('global')
+            )
             for _w, acts in resp:
                 pts_here = []
                 for c in S.walk_calls(acts):
@@ -64,8 +91,8 @@ def classify(blocks_by_script):
                     elif OTHER_MOVE.match(c.name):
                         other += 1
                 if pts_here:
-                    if _self_only(trig):
-                        points.extend(pts_here); loop_blocks += 1
+                    if idle:
+                        points.extend(pts_here)
                     else:
                         cond_points += len(pts_here)
     distinct = []

@@ -17,6 +17,7 @@ from toee import *
 from utilities import location_from_axis
 
 PORTAL_PROTO = 39        # a stock unlocked portal; only used for interaction + ToEE door semantics
+OPF_COMBAT_USE = 0x400    # Temple+ PortalFlag::OPF_COMBAT_USE
 MODEL_SCALE = 30         # percent; the IE art shows the real door
 POLL_MS = 250
 OVERLAY_BASE = 7000
@@ -54,10 +55,25 @@ def _is_open(p):
         flag = 1
     return (p.portal_flags_get() & flag) != 0
 
-def use_key(portal, user):
+def use_key(portal, user, allow_combat_use=True):
     """Let the normal door action proceed when the party possesses the matching IE key."""
     if user in game.party and portal.type == obj_t_portal and portal.id in _scripts:
         spec, script = _scripts[portal.id]
+        if (allow_combat_use and spec.get('combat_use') and game.combat_is_active()
+                and portal.portal_flags_get() & OPF_COMBAT_USE):
+            for idx, (_, obj, _) in enumerate(_doors):
+                if obj == portal:
+                    _door_users.pop(portal.id, None)
+                    portal.portal_toggle_open()
+                    now = _is_open(portal)
+                    _apply(idx, spec, now)
+                    _doors[idx][2] = now
+                    print("ie_doors: %s %s by %s in combat" % (spec['name'], now and 'opened' or 'closed', user))
+                    events = {'Clicked': user}
+                    if now:
+                        events['Opened'] = user
+                    _run(spec, portal, script, user, events)
+                    return SKIP_DEFAULT
         if getattr(script, 'HANDLES_CLICK', False):
             # A lever script reads its new open/closed state when clicked.
             # Normal locked doors still receive their pre-unlock interaction.
@@ -88,7 +104,10 @@ def use_key(portal, user):
 def _run(spec, portal, script, user, events):
     import ie_runtime as rt
     area = _area[2:] if _area.startswith('I2AR') else _area
-    rt.run_script(rt.Ctx(portal, user, spec['name'], area, events), script.BLOCKS)
+    ctx = rt.Ctx(portal, user, spec['name'], area, events)
+    ctx.door_script_key = '%s:#door_script_done/%s/%s' % (area, spec['name'].lower(), script.__name__)
+    if not rt.ie_vars.get(ctx.door_script_key):
+        rt.run_script(ctx, script.BLOCKS)
 
 def script_close(portal):
     if portal.id in _scripts:
@@ -109,6 +128,8 @@ def _attach_key(area, spec, portal):
             pass
         else:
             _scripts[portal.id] = spec, module
+            if spec.get('combat_use'):
+                portal.portal_flag_set(OPF_COMBAT_USE)
     if spec.get('key') or spec.get('script'):
         try:
             script = getattr(__import__('ie_bake_' + area.lower()), 'DOOR_SCRIPT', 0)
@@ -135,6 +156,17 @@ def _apply(idx, d, is_open):
     if patch:
         game.ground_overlay_set(OVERLAY_BASE + idx, patch['texture'], patch['x'], patch['y'], patch['w'], patch['h'])
 
+def _door_for_use(area, spec):
+    if area.upper() == 'I2AR4102' and spec['name'].lower() in (
+            'ar4102_switch1', 'ar4102_switch2', 'ar4102_switch3'):
+        return dict(spec, combat_use=True)
+    if area.upper() != 'I2AR4100' or spec['name'] != 'AR4100_TempleDoor':
+        return spec
+    # The visible gate stays in the WED overlay. Give its portal proxy a
+    # reachable tile on the landing and preserve the door from older saves.
+    return dict(spec, previous_loc=spec['loc'], loc=(435, 485, 0.0, 0.0))
+
+
 def setup(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     global _doors, _area
     _scripts.clear()
@@ -146,7 +178,7 @@ def setup(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     _area = area
     _restore_sequence_art(area, mod)
     for idx in range(len(mod.DOORS)):
-        d = mod.DOORS[idx]
+        d = _door_for_use(area, mod.DOORS[idx])
         x, y, ox, oy = d['loc']
         p = game.obj_create(proto, location_from_axis(x, y))
         p.move(location_from_axis(x, y), ox, oy)
@@ -188,7 +220,7 @@ def start(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
     _gen = _gen + 1
     made = 0
     for idx in range(len(mod.DOORS)):
-        d = mod.DOORS[idx]
+        d = _door_for_use(area, mod.DOORS[idx])
         x, y, ox, oy = d['loc']
         p = _find_portal(x, y, ox, oy)
         if p is None and d.get('previous_loc'):
@@ -215,6 +247,8 @@ def start(area, model_scale=MODEL_SCALE, proto=PORTAL_PROTO):
 def poll(area, gen=None):
     if area != _area or (gen is not None and gen != _gen):
         return 0
+    from ie_runtime import ie_vars
+    area_scope = area.upper().replace('I2AR', 'AR')
     for idx in range(len(_doors)):
         d, p, last = _doors[idx]
         try:
@@ -222,8 +256,10 @@ def poll(area, gen=None):
         except Exception:
             continue
         script = _scripts.get(p.id)
+        watch = getattr(script[1], 'POLL_AREA_STATE', None) if script else None
         if script and ((getattr(script[1], 'CHECKS_DOOR_FLAGS', False) and p.portal_flags_get() & OPF_LOCKED)
-                       or (getattr(script[1], 'SYNC_CLOSED_DOOR', False) and not now)):
+                       or (getattr(script[1], 'SYNC_CLOSED_DOOR', False) and not now)
+                       or (watch and ie_vars.get(area_scope + ':' + watch[0]) == watch[1])):
             _run(d, p, script[1], None, {})
             now = _is_open(p)
         if now != last:

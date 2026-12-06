@@ -228,13 +228,7 @@ def align_toee(ie_name):
     return v
 
 
-def hostility(ea_value):
-    """EA.IDS: <= 30 (GOODCUTOFF) friendly/party side, >= 200 (EVILCUTOFF) hostile, else neutral."""
-    if ea_value >= 200:
-        return 'hostile'
-    if ea_value <= 30 and ea_value != 0:
-        return 'friendly'
-    return 'neutral'
+from runtime.ie_allegiance import hostility
 
 
 def thief_skill(pct):

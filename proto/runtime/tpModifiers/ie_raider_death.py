@@ -9,3 +9,6 @@ def dies_at_zero_hp(attachee, args, evt_obj):
 
 raider = PythonModifier("IE Siege Raider", 0)
 raider.AddHook(ET_OnD20PythonQuery, "Dies at Zero HP", dies_at_zero_hp, ())
+
+sherincal = PythonModifier("IE Sherincal", 0)
+sherincal.AddHook(ET_OnD20PythonQuery, "Dies at Zero HP", dies_at_zero_hp, ())

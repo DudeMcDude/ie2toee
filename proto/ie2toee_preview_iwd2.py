@@ -53,7 +53,8 @@ AREA_BASES = {'AR1200': (21000, 2300), 'AR1201': (21400, 2450), 'AR1007': (21500
 AREA_BASES.update({ar: (21600 + 50 * k, 3100 + 100 * k) for k, ar in enumerate(['AR1101', 'AR1102', 'AR1103', 'AR1104', 'AR1105', 'AR1106', 'AR1107'])})
 # Shaengarne's first map alone has 189 actors. Each area gets 200 stable slots.
 AREA_BASES.update({ar: (18000 + 200 * i, 3800 + 200 * i) for i, ar in enumerate(SHAENGARNE)})
-LATE_AREAS = AREAS[10:]   # their journal entries get the 50 logbook slots last (the first ten keep theirs)
+LOGBOOK_FILES = frozenset(('mes/gamequestlog.mes', 'rules/gamequest.mes',
+                           'mes/gamearea.mes', 'mes/logbook_ui_quests_text.mes'))
 AREA_BASES.update({area: (19200 + 200 * i, 5000 + 200 * i) for i, area in enumerate(FORTRESS)})
 AREA_BASES['AR4001'] = (20200, 6000)
 AREA_BASES.update({area: (31000 + 200 * i, 6100 + 200 * i) for i, area in enumerate(ICE_TEMPLE)})
@@ -235,8 +236,8 @@ def convert(a, stage):
                 ascr += ['--area-script', '%s:%s' % (ar, r_.lower())]
         except Exception as e:
             print('warning: area script of %s: %s' % (ar, e))
-    dlg_cmd = ['ie_dialogue.py', ie, dlg, '--strip-directions', '--quest-base', '150', '--quest-max', '199',
-               '--new-game', 'CHAPTER=-1'] + actors + amap + ascr + sum((['--journal-late', x] for x in LATE_AREAS), [])
+    dlg_cmd = ['ie_dialogue.py', ie, dlg, '--strip-directions', '--iwd2-logbook',
+               '--new-game', 'CHAPTER=-1'] + actors + amap + ascr
     run('dialogue', dlg_cmd)
     spw = os.path.join(w, 'spawnables')   # CreateCreature / spawn-point / summon CREs (ie_spawn.py at runtime)
     run_soft('spawnables', ['ie_creatures.py', 'spawnables', ie, toee, spw, '--whole-game', '--scr', dlg,
@@ -333,11 +334,15 @@ def convert(a, stage):
     import ie_worldmap_art
     ie_worldmap_art.build(ie, os.path.join(w, 'ie_travel_data.py'), M, scr)
     install_varhooks(scr)
+    for modifier in ('ie_ice_stair_lever.py', 'ie_minimum_hp.py'):
+        shutil.copy(os.path.join(HERE, 'runtime', 'tpModifiers', modifier), os.path.join(scr, 'tpModifiers'))
     import ie_music
     ie_music.convert(ie, toee, inst, [(ar, 'I2' + ar) for ar in ok], module='ToEE', scr_dir=scr)
     sn = {}
-    for ar in ok:
-        sp = os.path.join(w, 'I2' + ar + '_snippets.txt'); cur = None
+    snippets = [os.path.join(w, 'I2' + ar + '_snippets.txt') for ar in ok]
+    snippets.append(os.path.join(dlg, 'journal_snippets.txt'))
+    for sp in snippets:
+        cur = None
         if not os.path.isfile(sp): continue
         for l in open(sp, encoding='latin-1'):
             l = l.rstrip('\r\n')
@@ -388,7 +393,7 @@ def convert(a, stage):
         print('map %d %s: %s' % (G[ar]['map'], ar, names[ar]))
     sn.pop('mes/map_names.mes', None)     # (ie2toee.py's lines carry the resref; map_names() below writes the file)
     for rel, lines in sn.items():
-        mes_with(td, rel, lines, os.path.join(M, rel))
+        mes_with(td, rel, lines, os.path.join(C if rel in LOGBOOK_FILES else M, rel))
     st = start_tile(ie, w); print('new game start: I2AR1000 tile %s' % (st,))
     ml = os.path.join(M, 'rules', 'MapList.mes')
     if os.path.isfile(ml):   # new game -> Targos docks (Temple+ MapList flag, module-support build)

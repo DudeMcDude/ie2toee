@@ -1,8 +1,8 @@
 # Per-map hand overrides
 
 Hand fixes to converted maps that must survive a reconversion. One folder per game and area:
-`overrides/iwd/<AREA>/` (IWD only for now; IE games reuse area names, so `ie2toee.py` only reads a folder it is given
-with `--overrides`, which `ie2toee_preview.py` does for `overrides/iwd`). Code: `ie_overrides.py`.
+`overrides/iwd/<AREA>/` for IWD and `overrides/iwd2/I2<AREA>/` for IWD2. The preview runners pass the corresponding
+folder to `ie2toee.py` using `--overrides` because both games reuse area names. Code: `ie_overrides.py`.
 The files hold only tile coordinates / bit masks and Temple+ path node data, no IE game data.
 
 | file | what | applied |
@@ -34,3 +34,6 @@ area, re-check it in game (and redo or delete the override).
 
 Current overrides (Shai, 2026-11-11): AR1000 Easthaven (125 painted tiles; 204 nodes after culling 51 of the
 generator's 255, 7564 links, clearance), AR1010 (21 painted tiles).
+
+IWD2 `I2AR4101` uses `temple-walls.json` to mark two solid Ice Temple wall sections as attack blockers. The override
+converts only `FlyOver` subtiles and preserves walking routes and door masks.
