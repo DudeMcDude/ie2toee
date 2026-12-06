@@ -4,6 +4,8 @@ import struct
 SHAENGARNE = ('AR2000', 'AR2001', 'AR2002', 'AR2100', 'AR2101', 'AR2102')
 FORTRESS = ('AR3000', 'AR3001', 'AR3002', 'AR3100', 'AR3101')
 ICE_TEMPLE = ('AR4000', 'AR4100', 'AR4101', 'AR4102')
+# Chapter 3 (AR5000 Wandering Village is already appended above): Fell Wood + its wisp maze, Cold Marshes, River Caves
+CHAPTER3 = ('AR5001', 'AR5002', 'AR5004', 'AR5005') + tuple('AR50%d' % n for n in range(10, 31)) + ('AR5100', 'AR5101', 'AR5102')
 
 
 def add_world_routes(data, game):

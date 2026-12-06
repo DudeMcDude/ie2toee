@@ -32,18 +32,20 @@ AREAS = ['AR1000', 'AR1001', 'AR1002', 'AR1003', 'AR1004', 'AR1005', 'AR1006', '
          # the rest of Targos (appended so the first ten keep their map ids): AR1007 goblin warehouse off AR1002,
          # AR1101-AR1107 the houses off AR1100 (Ulbrec 1101, Deirdre 1102, Koluhm 1107: the Shawford chain)
          'AR1007', 'AR1101', 'AR1102', 'AR1103', 'AR1104', 'AR1105', 'AR1106', 'AR1107']
-from ie_world_routes import FORTRESS, ICE_TEMPLE, SHAENGARNE
+from ie_world_routes import CHAPTER3, FORTRESS, ICE_TEMPLE, SHAENGARNE
 AREAS += SHAENGARNE
 AREAS.extend(FORTRESS)
 AREAS.append('AR4001')  # Oswald's airship after leaving Targos
 AREAS.extend(ICE_TEMPLE)
 AREAS.append('AR5000')  # Western Pass exit: the destination's area script starts Chapter 3
+AREAS.extend(CHAPTER3)  # appended last so every Chapter 1-2 id stays put
 # AR2000 keeps the next Targos slot. Other maps stay clear of the engine and IWD ranges.
 CHAPTER_MAPS = dict(zip(SHAENGARNE, (5049, 5136, 5137, 5138, 5139, 5140)))
 CHAPTER_MAPS.update({area: 5141 + i for i, area in enumerate(FORTRESS)})
 CHAPTER_MAPS['AR4001'] = 5146
 CHAPTER_MAPS.update({area: 5147 + i for i, area in enumerate(ICE_TEMPLE)})
 CHAPTER_MAPS['AR5000'] = 5151
+CHAPTER_MAPS.update({area: 5152 + i for i, area in enumerate(CHAPTER3)})   # 5152.. (hard cap 5198)
 SPAWN_SCRIPT_BASE = 2600   # runtime-spawned creatures with a dialog/scripts: 2600..2999
 # name ids stay below the ~30000 description cap: 28000+250i for the first 8 areas, then the free gap 20800-21999
 # (spawn names 20300.., item names 22000..); AR1200 has >100 actors, so its scripts get 150 slots.
@@ -59,7 +61,13 @@ AREA_BASES.update({area: (19200 + 200 * i, 5000 + 200 * i) for i, area in enumer
 AREA_BASES['AR4001'] = (20200, 6000)
 AREA_BASES.update({area: (31000 + 200 * i, 6100 + 200 * i) for i, area in enumerate(ICE_TEMPLE)})
 AREA_BASES['AR5000'] = (31800, 6900)
-SCRIPT_ID_MAX = 7099
+# Chapter 3: name ids 32000+ (200 per area, AR5101 400), script ids 7100+ (same sizes); SCRIPT_ID_MAX raised to match
+_n, _s = 32000, 7100
+for _ar in CHAPTER3:
+    AREA_BASES[_ar] = (_n, _s)
+    _n += 400 if _ar == 'AR5101' else 200
+    _s += 400 if _ar == 'AR5101' else 200
+SCRIPT_ID_MAX = _s - 1
 SCRIPT_BASE = 1500  # area i's actor scripts 1500+100i.. (vanilla ToEE: <= 1374); dialogue for the actors with a DLG
 START = (450, 490)   # fallback: I2AR1000 tile of IWD2's own new-game spot (STARTARE.2DA 2390,860, the docks)
 
@@ -242,7 +250,7 @@ def convert(a, stage):
     spw = os.path.join(w, 'spawnables')   # CreateCreature / spawn-point / summon CREs (ie_spawn.py at runtime)
     run_soft('spawnables', ['ie_creatures.py', 'spawnables', ie, toee, spw, '--whole-game', '--scr', dlg,
                             '--script-base', str(SPAWN_SCRIPT_BASE), '--script-max', str(SPAWN_SCRIPT_BASE + 399)] +
-             sum((['--append-area' if ar in FORTRESS + ('AR4001', 'AR5000') + ICE_TEMPLE else '--area', ar] for ar in ok), []) + tpa)
+             sum((['--append-area' if ar in FORTRESS + ('AR4001', 'AR5000') + ICE_TEMPLE + CHAPTER3 else '--area', ar] for ar in ok), []) + tpa)
     sa = os.path.join(spw, 'dialogue_actors.txt')     # spawned creatures' own scripts/dialogue: second dialogue pass
     if os.path.isfile(sa) and open(sa).read().split():
         run('dialogue + spawnables', dlg_cmd + open(sa).read().split())
