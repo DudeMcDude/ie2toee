@@ -493,6 +493,39 @@
    "notes": "ice/snow variants: tint"
   },
   {
+   "id": "hook_horror",
+   "label": "Hook horror",
+   "classic": [
+    "0xe068"
+   ],
+   "model": 1158,
+   "proto": 14260,
+   "status": "stand-in",
+   "notes": "umber hulk"
+  },
+  {
+   "id": "will_o_wisp",
+   "label": "Will-o'-wisp",
+   "classic": [
+    "0xef91"
+   ],
+   "model": 1130,
+   "proto": 14291,
+   "status": "match",
+   "notes": "stock ToEE will-o'-wisp"
+  },
+  {
+   "id": "dark_tree",
+   "label": "Dark treant",
+   "classic": [
+    "0xe278"
+   ],
+   "model": 1119,
+   "proto": 14281,
+   "status": "stand-in",
+   "notes": "basidirond"
+  },
+  {
    "id": "umber_hulk",
    "label": "Umber hulk",
    "classic": [
@@ -525,10 +558,11 @@
    "ee": [
     "0xe25d"
    ],
-   "model": null,
-   "proto": null,
-   "status": "missing",
-   "notes": "free-model candidate; stand-in polar bear only as a last resort"
+   "model": 1154,
+   "proto": 14249,
+   "scale": 85,
+   "status": "stand-in",
+   "notes": "ogre, scaled down (free-model candidate remains)"
   },
   {
    "id": "ogre",
@@ -702,6 +736,7 @@
    "label": "Giant spider",
    "classic": [
     "0x7f2f",
+    "0x7600",
     "0x7a00",
     "0x7a01",
     "0x7a02",
@@ -797,7 +832,8 @@
    "id": "wyvern",
    "label": "Wyvern",
    "classic": [
-    "0xa000"
+    "0xa000",
+    "0x1001"
    ],
    "ee": [
     "0xa000",
@@ -805,15 +841,18 @@
     "0x1000",
     "0x1003"
    ],
-   "model": null,
-   "proto": null,
-   "status": "missing",
-   "notes": "free-model candidate"
+   "model": 1028,
+   "proto": 14109,
+   "scale": 80,
+   "status": "stand-in",
+   "notes": "ice lizard (winged reptile); free-model candidate remains"
   },
   {
    "id": "dragon_white",
    "label": "White dragon",
-   "classic": [],
+   "classic": [
+    "0xec0b"
+   ],
    "ee": [
     "0x1101"
    ],
@@ -1265,7 +1304,9 @@
   {
    "id": "shambling_mound",
    "label": "Shambling mound",
-   "classic": [],
+   "classic": [
+    "0x7302"
+   ],
    "ee": [
     "0x7302"
    ],
