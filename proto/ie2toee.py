@@ -570,6 +570,9 @@ def _walkable(kind, bbox, a, b, strict=True):
     return bool((k == 0).all()) if strict else bool(k[1, 1] == 0 and (k == 0).sum() >= 5)
 
 
+ARRIVAL_FAR_RADIUS = 16     # second-chance search radius (tiles) for an entrance with nothing walkable within 5
+
+
 def arrival_tile(kind, bbox, u, v, radius=5):
     """(tile u, tile v, moved) where a party arriving at IE entrance (u, v) is put: the entrance's own tile if it is
     walkable, else the nearest walkable tile within `radius` tiles (fully walkable tiles first, then mostly walkable
@@ -888,8 +891,13 @@ def convert(game, area, outdir, map_id, ground_id, guidance, preview=False, clos
     def _arrival(e):
         u, v = tl(e['x'], e['y'])
         au, av, moved = arrival_tile(kind, bbox, u, v)
-        if moved is None:
-            print(f'warning: {name} entrance {e["name"]} has no walkable tile within 5 tiles', file=sys.stderr)
+        if moved is None:       # an entrance inside solid rock (IWD2 AR5101 FR5102): take the nearest walkable tile further out
+            au, av, moved = arrival_tile(kind, bbox, u, v, radius=ARRIVAL_FAR_RADIUS)
+            if moved is None:
+                print(f'warning: {name} entrance {e["name"]} has no walkable tile within {ARRIVAL_FAR_RADIUS} tiles', file=sys.stderr)
+            else:
+                print(f'note: {name} entrance {e["name"]} is not walkable; arrival moved to the nearest walkable tile ({au}, {av}), '
+                      f'beyond the usual 5 tiles', file=sys.stderr)
         return dict(arrival=[au, av], arrival_moved=bool(moved))
     regions_t = [dict(r, poly=[tl(*p) for p in r['poly']]) for r in are.regions]
     sr_open = are.sr_nodoors.copy()          # every door open: what a party can reach once it has opened the doors
