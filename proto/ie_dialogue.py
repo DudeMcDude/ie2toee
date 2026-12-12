@@ -164,6 +164,35 @@ IWD2_ICE_TEMPLE_QUESTS = {
     24165: (148, "Nathaniel's Departure"),
     24160: (149, 'Open the Western Pass'),
 }
+# Chapter 3 (Wandering Village, Fell Wood, Duergar river caves): fixed ids 100-139, one per quest thread, assigned by hand so
+# later additions never shift an id. slot -> (title, opening strref, ((follow-up strref, kind), ...)); follow-ups share the
+# slot ('quest' = accepted, 'done' = completed; the logbook shows the opening text). Slots 124-139 are free.
+IWD2_CHAPTER3_QUESTS = {
+    100: ("The Missing Village Children", 3175, ((3191, 'quest'), (3173, 'done'), (2703, 'quest'), (2704, 'done'))),
+    101: ("Limha the Witch", 8126, ((8127, 'quest'), (8128, 'quest'), (8461, 'quest'), (8462, 'quest'), (8463, 'quest'), (34747, 'done'))),
+    102: ("The Furious Ghost of the Barrow", 4403, ((4406, 'quest'), (5665, 'quest'), (5666, 'quest'), (38410, 'done'), (4404, 'done'), (2705, 'done'))),
+    103: ("Kyosti's Silent Ghost", 4733, ((4735, 'quest'), (4737, 'quest'), (4738, 'quest'), (6157, 'quest'), (8305, 'quest'), (4734, 'done'), (2706, 'done'))),
+    104: ("The Spirit of the Fell Wood", 8419, ((8420, 'quest'), (8421, 'quest'), (8422, 'quest'), (31887, 'quest'), (33454, 'quest'))),
+    105: ("The Way Through the Fell Wood", 2707, ((40885, 'quest'), (2710, 'done'))),
+    106: ("The Dark Treants", 33728, ((33414, 'done'),)),
+    107: ("Frostrose for Venla", 3180, ((3179, 'done'),)),
+    108: ("Jari and the Winter Wolf Pelt", 5061, ((5062, 'done'), (5063, 'done'))),
+    109: ("Nym the Drow Merchant", 6097, ((6099, 'quest'), (6100, 'quest'))),
+    110: ("Thvara Baelm of Auril", 6572, ()),
+    111: ("The Barbarian Pack", 7747, ()),
+    112: ("Isair and Madae", 11464, ()),
+    113: ("Pairi the Sorceress", 13923, ((37610, 'quest'),)),
+    114: ("Hidden Paths in the Eastern Woods", 38160, ((38361, 'quest'), (37865, 'quest'))),
+    115: ("The Spectre of the Torture Chamber", 8492, ((8493, 'done'), (8494, 'done'))),
+    116: ("Zama Rogadimne the Duergar Cleric", 8597, ()),
+    117: ("Dargab the Slave-Master", 8669, ((8670, 'quest'),)),
+    118: ("Barud Barzam and the Duergar Complex", 9176, ((9217, 'quest'), (9218, 'quest'), (9219, 'quest'), (9220, 'quest'))),
+    119: ("Clear the River Caves", 9177, ((9178, 'quest'), (29165, 'done'), (9214, 'done'), (34400, 'done'))),
+    120: ("The Monks of Black Raven Monastery", 9215, ((9216, 'done'), (34402, 'done'))),
+    121: ("The Duergar Doom Bolter", 31048, ((31049, 'quest'), (31050, 'done'), (31051, 'done'), (31052, 'done'), (31053, 'done'))),
+    122: ("Harshom the Mage", 9327, ((9328, 'quest'), (9329, 'quest'))),
+}
+IWD2_CHAPTER3_AREA = (4, 'Chapter 3')   # logbook tab label for the slots above (ToEE area id 4 -> tab {13})
 # These IDs match the existing preview's save-backed quest slots.
 IWD2_LEGACY_QUESTS = (
     466, 467, 739, 745, 754, 792, 800, 802, 1346, 1350, 1438, 1439, 1476,
@@ -178,7 +207,7 @@ LOGBOOK_AREAS = {'AR1': (1, 'Easthaven'), 'AR2': (3, 'Kuldahar')}
 IWD2_LOGBOOK_AREAS = {'AR1': (1, 'Targos'), 'AR4': (3, 'Ice Temple')}
 # The logbook's tabs (temple.dll) are fixed: area 1 -> tab {11} (vanilla "Hommlet"), area 3 -> tab {12} ("Nulb"),
 # everything else -> {13} ("Other"); their labels are mes/logbook_ui_quests_text.mes. Ids 1/3 are reused above.
-LOGBOOK_TABS = {1: 11, 3: 12}
+LOGBOOK_TABS = {1: 11, 3: 12, 4: 13}
 
 def logbook_area(area, labels=LOGBOOK_AREAS):
     return labels.get(area[:3], labels['AR1'])
@@ -611,8 +640,13 @@ def main():
     merged = merge_journals(journals, origin, text, jvars, jerase)
     if a.iwd2_logbook:
         titles = {r: title for r, (_, title) in IWD2_ICE_TEMPLE_QUESTS.items()}
+        titles.update({o: t for t, o, _ in IWD2_CHAPTER3_QUESTS.values()})
         jmap = {r: (q, journals.get(r, 'quest')) for q, r in enumerate(IWD2_LEGACY_QUESTS, 150) if text(r)}
         jmap.update({r: (q, journals[r]) for r, (q, _) in IWD2_ICE_TEMPLE_QUESTS.items() if r in journals})
+        for q, (_, opening, follow) in IWD2_CHAPTER3_QUESTS.items():
+            if opening in journals and text(opening):
+                jmap[opening] = (q, journals[opening])
+                jmap.update({r: (q, kind) for r, kind in follow if r in journals})
     else:
         late = set(x.upper() for x in a.journal_late)
         titles = QUEST_TITLES
@@ -621,9 +655,13 @@ def main():
     labels = IWD2_LOGBOOK_AREAS if a.iwd2_logbook else LOGBOOK_AREAS
     jl = []
     qarea = {}
+    ch3 = {q: o for q, (_, o, _f) in IWD2_CHAPTER3_QUESTS.items()} if a.iwd2_logbook else {}
     for r, (q, _) in jmap.items():
+        if q in ch3 and r != ch3[q]:
+            qarea[q] = IWD2_CHAPTER3_AREA[0]
+            continue        # a follow-up shares its opening's row
         jl += journal_rows(r, q, text, titles)
-        qarea[q] = logbook_area(jarea.get(r, ''), labels)[0]
+        qarea[q] = IWD2_CHAPTER3_AREA[0] if q in ch3 else logbook_area(jarea.get(r, ''), labels)[0]
     for r, (o, how) in sorted(merged.items()):
         if r not in jmap and o in jmap:
             jmap[r] = (jmap[o][0], journals[r])
@@ -637,10 +675,12 @@ def main():
         f.write('# rules/gamequest.mes\n' + '\n'.join('{%d}{%d}' % (q, qarea.get(q, 1)) for q in sorted(qarea)) + '\n')
         # the logbook's location label is the area's name in mes/gamearea.mes (vanilla 1 = Hommlet, 2 = Moathouse...);
         # the IWD module has no use for ToEE's areas, so their ids are renamed to IWD's regions
-        area_labels = sorted(set(labels.values()))
+        area_labels = sorted(set(labels.values()) | ({IWD2_CHAPTER3_AREA} if a.iwd2_logbook else set()))
         f.write('# mes/gamearea.mes\n' + '\n'.join('{%d}{0, 0, 0, 0 /%s/%s}' % (i, n, n.upper()) for i, n in area_labels) + '\n')
         f.write('# mes/logbook_ui_quests_text.mes\n' + '\n'.join('{%d}{%s}' % (LOGBOOK_TABS[i], n) for i, n in area_labels) + '\n')
     rep['journal'] = len(jmap)
+    rep['journal_catalog'] = dict((str(r), {'area': jarea.get(r, ''), 'kind': journals[r], 'slot': jmap[r][0] if r in jmap else None,
+                                            'text': (text(r) or '')[:70]}) for r in sorted(journals))
     am = {}; pl = {}
     for spec in a.area_map:     # AREA:MAP[:cx,cy]
         f = spec.split(':')
