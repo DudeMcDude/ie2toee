@@ -574,10 +574,10 @@ def main():
     w(os.path.join(scr, 'ie_container_scripts.py'), 'SCRIPTS = %r\n' % container_scripts)
     # Scripted floor regions in the new chapter summon reinforcements and start encounters.
     from ieformats import Are
-    from ie_world_routes import FORTRESS, ICE_TEMPLE, SHAENGARNE
+    from ie_world_routes import CHAPTER3, FORTRESS, ICE_TEMPLE, SHAENGARNE
     for spec in a.area_map:
         area = spec.split(':')[0].upper()
-        if area not in SHAENGARNE + FORTRESS + ICE_TEMPLE + ('AR5000',):
+        if area not in SHAENGARNE + FORTRESS + ICE_TEMPLE + ('AR5000',) + CHAPTER3:
             continue
         source = Are(game.read(area, 'are'))
         for door in source.doors:

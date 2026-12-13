@@ -10,7 +10,7 @@ arrival tile: ie2toee moved it onto walkable ground). Exits whose destination ar
 Output is Python 2.7-compatible (it is imported inside Temple+) and derived from the player's own install.
 """
 import argparse, json, os, sys
-from ie_world_routes import ICE_TEMPLE, SHAENGARNE
+from ie_world_routes import CHAPTER3, ICE_TEMPLE, SHAENGARNE
 
 
 def collect(workdir, areas, text=None, game=None):
@@ -25,7 +25,7 @@ def collect(workdir, areas, text=None, game=None):
             ents[e['name'].upper()] = [au, av, e.get('orient', 0)]
         regs, infos, triggers = [], [], []
         for r in o['regions']:
-            if area.startswith('I2') and area[2:] in SHAENGARNE + ICE_TEMPLE and r['type'] != 'travel' and r.get('script') and game and game.exists(r['script'], 'bcs'):
+            if area.startswith('I2') and area[2:] in SHAENGARNE + ICE_TEMPLE + CHAPTER3 and r['type'] != 'travel' and r.get('script') and game and game.exists(r['script'], 'bcs'):
                 trigger = dict(name=r['name'], poly=r['poly'], module='ie_bcs_%s_area' % r['script'].lower())
                 if r.get('launch') and any(r['launch']):
                     trigger['launch'] = r['launch']
